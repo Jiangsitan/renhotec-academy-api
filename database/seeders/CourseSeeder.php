@@ -40,6 +40,7 @@ class CourseSeeder extends Seeder
                 'series_id' => $course['series_id'],
                 'mentor_id' => $mentorId,
                 'type' => $course['type'],
+                'content_type' => $course['type'] === 'video' ? 'video' : 'pdf',
                 'content_source' => 'online',
                 'content_url' => $course['content_url'],
                 'duration' => $course['duration'],
@@ -49,13 +50,19 @@ class CourseSeeder extends Seeder
                 'updated_at' => $now,
             ]);
 
-            // 为每个视频创建考试
-            DB::table('exams')->insert([
+            // 为每个视频创建考试（课程关联已拆分到 exam_courses 关联表）
+            $examId = DB::table('exams')->insertGetId([
                 'title' => $course['title'] . ' - 课后测试',
-                'course_id' => $courseId,
                 'time_limit' => 10,
                 'passing_score' => 60,
                 'status' => 'active',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            DB::table('exam_courses')->insert([
+                'exam_id' => $examId,
+                'course_id' => $courseId,
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
