@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Constants\FileExtensions;
 use App\Models\Attachment;
 use App\Models\Course;
 use App\Services\DocumentCompressService;
@@ -24,9 +25,6 @@ class ProcessFileConversion implements ShouldQueue
 
     public int $timeout;
 
-    // 需要 LibreOffice 转 PDF 的扩展名（DOC/DOCX/XLS/XLSX）
-    private static array $officeConvertExtensions = ['doc', 'docx', 'xls', 'xlsx'];
-
     public function __construct(
         private string $path,
         private string $fileName
@@ -42,7 +40,7 @@ class ProcessFileConversion implements ShouldQueue
         try {
             $ext = strtolower(pathinfo($this->fileName, PATHINFO_EXTENSION));
 
-            if (in_array($ext, self::$officeConvertExtensions)) {
+            if (in_array($ext, FileExtensions::OFFICE_CONVERT)) {
                 // DOC/DOCX/XLS/XLSX → 使用 LibreOffice 转 PDF
                 $this->handleOfficeConversion($ext);
             } else {

@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Constants\FileExtensions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 final class FileConvertService
 {
-    /** 需要 LibreOffice 转 PDF 的业务扩展名 */
-    private const CONVERTIBLE_EXTENSIONS = ['ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx'];
-
     private function __construct() {}
 
     /**
@@ -32,7 +30,7 @@ final class FileConvertService
     {
         $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
 
-        return in_array($ext, self::CONVERTIBLE_EXTENSIONS, true);
+        return in_array($ext, FileExtensions::CONVERTIBLE_TO_PDF, true);
     }
 
     /**
@@ -156,7 +154,7 @@ final class FileConvertService
         $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
 
         // Office 文件返回转换后的 PDF 路径
-        if (in_array($ext, self::CONVERTIBLE_EXTENSIONS, true)) {
+        if (in_array($ext, FileExtensions::CONVERTIBLE_TO_PDF, true)) {
             $baseName = pathinfo($filePath, PATHINFO_FILENAME);
             $pdfPath = str_replace('.'.$ext, '.pdf', $filePath);
 

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\UserRole;
+use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\SsoClientService;
@@ -465,8 +467,8 @@ class SsoController extends Controller
                     'email' => $email,
                     'employee_no' => $employeeNo ?? '',
                     'password' => bcrypt(''),
-                    'role' => 'student',
-                    'status' => 'active',
+                    'role' => UserRole::Student->value,
+                    'status' => UserStatus::Active->value,
                 ]);
 
                 Log::info('SSO自动创建用户', [
