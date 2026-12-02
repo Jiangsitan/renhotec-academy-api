@@ -1,14 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
-use App\Helpers\OssHelper;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
-class FileConvertService
+final class FileConvertService
 {
-    protected static array $convertibleExtensions = ['ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx'];
+    /** 需要 LibreOffice 转 PDF 的业务扩展名 */
+    private const CONVERTIBLE_EXTENSIONS = ['ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx'];
+
+    private function __construct() {}
 
     /**
      * 检查 LibreOffice 是否可用
@@ -17,6 +21,7 @@ class FileConvertService
     {
         $output = [];
         exec('which soffice 2>/dev/null || which libreoffice 2>/dev/null', $output, $returnCode);
+
         return $returnCode === 0;
     }
 
@@ -26,33 +31,36 @@ class FileConvertService
     public static function needsConversion(string $fileName): bool
     {
         $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-        return in_array($ext, self::$convertibleExtensions);
+
+        return in_array($ext, self::CONVERTIBLE_EXTENSIONS, true);
     }
 
     /**
      * 将 Office 文件转换为 PDF（支持 OSS）
      *
-     * @param string $sourcePath OSS 上的文件路径
+     * @param  string  $sourcePath  OSS 上的文件路径
      * @return string|null 转换后的 PDF 路径，失败返回 null
      */
     public static function convertToPdf(string $sourcePath): ?string
     {
-        if (!self::isLibreOfficeAvailable()) {
+        if (! self::isLibreOfficeAvailable()) {
             Log::warning('LibreOffice not available, skipping conversion', ['file' => $sourcePath]);
+
             return null;
         }
 
         $disk = Storage::disk('oss');
-        
-        if (!$disk->exists($sourcePath)) {
+
+        if (! $disk->exists($sourcePath)) {
             Log::error('Source file not found for conversion', ['file' => $sourcePath]);
+
             return null;
         }
 
         // 生成 PDF 路径
         $ext = strtolower(pathinfo($sourcePath, PATHINFO_EXTENSION));
         $baseName = pathinfo($sourcePath, PATHINFO_FILENAME);
-        $pdfPath = str_replace('.' . $ext, '.pdf', $sourcePath);
+        $pdfPath = str_replace('.'.$ext, '.pdf', $sourcePath);
 
         // 如果已存在转换后的 PDF，直接返回
         if ($disk->exists($pdfPath)) {
@@ -61,24 +69,24 @@ class FileConvertService
 
         // 下载文件到本地临时目录
         $tempDir = storage_path('app/temp/office_convert');
-        if (!is_dir($tempDir)) {
+        if (! is_dir($tempDir)) {
             mkdir($tempDir, 0755, true);
         }
 
-        $localSourcePath = $tempDir . '/' . basename($sourcePath);
+        $localSourcePath = $tempDir.'/'.basename($sourcePath);
         file_put_contents($localSourcePath, $disk->get($sourcePath));
 
         // 创建临时 LibreOffice 配置目录
-        $profileDir = $tempDir . '/libreoffice_profile';
-        if (!is_dir($profileDir)) {
+        $profileDir = $tempDir.'/libreoffice_profile';
+        if (! is_dir($profileDir)) {
             mkdir($profileDir, 0755, true);
         }
 
         // 设置字体替换配置
-        $registryFile = $profileDir . '/user/registrymodifications.xcu';
-        if (!file_exists($registryFile)) {
-            $registryDir = $profileDir . '/user';
-            if (!is_dir($registryDir)) {
+        $registryFile = $profileDir.'/user/registrymodifications.xcu';
+        if (! file_exists($registryFile)) {
+            $registryDir = $profileDir.'/user';
+            if (! is_dir($registryDir)) {
                 mkdir($registryDir, 0755, true);
             }
             file_put_contents($registryFile, self::getRegistryConfig());
@@ -88,10 +96,10 @@ class FileConvertService
         $escapedSource = escapeshellarg($localSourcePath);
         $escapedOutputDir = escapeshellarg($tempDir);
         $encodedProfileDir = str_replace(' ', '%20', $profileDir);
-        
+
         $homeDir = $tempDir;
-        $command = "HOME=" . escapeshellarg($homeDir) . " SAL_USE_VCLPLUGIN=svp soffice '-env:UserInstallationURL=file://{$encodedProfileDir}' --headless --convert-to pdf:writer_pdf_Export --outdir {$escapedOutputDir} {$escapedSource} 2>&1";
-        
+        $command = 'HOME='.escapeshellarg($homeDir)." SAL_USE_VCLPLUGIN=svp soffice '-env:UserInstallationURL=file://{$encodedProfileDir}' --headless --convert-to pdf:writer_pdf_Export --outdir {$escapedOutputDir} {$escapedSource} 2>&1";
+
         $output = [];
         $returnCode = 0;
         exec($command, $output, $returnCode);
@@ -103,17 +111,19 @@ class FileConvertService
                 'output' => implode("\n", $output),
             ]);
             self::cleanupTempFiles($localSourcePath);
+
             return null;
         }
 
         // 查找转换后的 PDF 文件
-        $localPdfPath = $tempDir . '/' . $baseName . '.pdf';
-        if (!file_exists($localPdfPath)) {
+        $localPdfPath = $tempDir.'/'.$baseName.'.pdf';
+        if (! file_exists($localPdfPath)) {
             Log::error('Converted PDF not found after conversion', [
                 'file' => $sourcePath,
                 'expected' => $localPdfPath,
             ]);
             self::cleanupTempFiles($localSourcePath);
+
             return null;
         }
 
@@ -138,7 +148,7 @@ class FileConvertService
     /**
      * 获取文件的预览路径（如果存在转换后的 PDF）
      *
-     * @param string $filePath OSS 上的文件路径
+     * @param  string  $filePath  OSS 上的文件路径
      * @return string 预览用的路径（可能是转换后的 PDF 或原文件）
      */
     public static function getPreviewPath(string $filePath): string
@@ -146,9 +156,9 @@ class FileConvertService
         $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
 
         // Office 文件返回转换后的 PDF 路径
-        if (in_array($ext, self::$convertibleExtensions)) {
+        if (in_array($ext, self::CONVERTIBLE_EXTENSIONS, true)) {
             $baseName = pathinfo($filePath, PATHINFO_FILENAME);
-            $pdfPath = str_replace('.' . $ext, '.pdf', $filePath);
+            $pdfPath = str_replace('.'.$ext, '.pdf', $filePath);
 
             if (Storage::disk('oss')->exists($pdfPath)) {
                 return $pdfPath;
@@ -207,24 +217,26 @@ class FileConvertService
     /**
      * 将 PPT 转换为 WebP 图片序列
      *
-     * @param string $sourcePath OSS 上的文件路径
+     * @param  string  $sourcePath  OSS 上的文件路径
      * @return array|null 图片路径数组，失败返回 null
      */
     public static function pptToWebpImages(string $sourcePath): ?array
     {
         Log::info('开始转换 PPT 为 WebP 图片', ['source' => $sourcePath]);
-        
+
         // 1. 使用 LibreOffice 将 PPT 转换为 PDF
         $pdfPath = self::convertToPdf($sourcePath);
-        if (!$pdfPath) {
+        if (! $pdfPath) {
             Log::error('PPT 转 PDF 失败', ['source' => $sourcePath]);
+
             return null;
         }
 
         // 2. 使用 GD 库将 PDF 转换为 WebP 图片
         $images = self::pdfToWebpImages($pdfPath);
-        if (!$images || empty($images)) {
+        if (! $images || empty($images)) {
             Log::error('PDF 转 WebP 失败', ['pdf' => $pdfPath]);
+
             return null;
         }
 
@@ -243,35 +255,36 @@ class FileConvertService
     /**
      * 将 PDF 转换为 WebP 图片序列（使用 GD 库）
      *
-     * @param string $pdfPath OSS 上的 PDF 文件路径
+     * @param  string  $pdfPath  OSS 上的 PDF 文件路径
      * @return array|null 图片路径数组，失败返回 null
      */
     protected static function pdfToWebpImages(string $pdfPath): ?array
     {
         try {
             $disk = Storage::disk('oss');
-            $tempPdf = tempnam(sys_get_temp_dir(), 'pdf_') . '.pdf';
+            $tempPdf = tempnam(sys_get_temp_dir(), 'pdf_').'.pdf';
             $pdfContent = $disk->get($pdfPath);
             file_put_contents($tempPdf, $pdfContent);
 
             $images = [];
-            
+
             // 使用 Ghostscript 将 PDF 转换为 PNG
             $tempDir = sys_get_temp_dir();
             $command = "gs -dNOPAUSE -dBATCH -sDEVICE=png16m -r150 -sOutputFile={$tempDir}/page_%d.png {$tempPdf} 2>&1";
             exec($command, $output, $returnCode);
-            
+
             if ($returnCode === 0) {
                 // 查找生成的 PNG 文件
-                $pngFiles = glob($tempDir . '/page_*.png');
-                
+                $pngFiles = glob($tempDir.'/page_*.png');
+
                 // 按页码数字排序（避免字符串排序导致 page_10 排在 page_2 前面）
                 usort($pngFiles, function ($a, $b) {
                     preg_match('/page_(\d+)\.png/', basename($a), $matchesA);
                     preg_match('/page_(\d+)\.png/', basename($b), $matchesB);
+
                     return intval($matchesA[1] ?? 0) - intval($matchesB[1] ?? 0);
                 });
-                
+
                 foreach ($pngFiles as $index => $pngFile) {
                     // 将 PNG 转换为 WebP
                     $image = imagecreatefrompng($pngFile);
@@ -279,22 +292,24 @@ class FileConvertService
                     imagewebp($image, null, 85);
                     $webpData = ob_get_clean();
                     imagedestroy($image);
-                    
+
                     // 上传到 OSS
                     $imagePath = str_replace('.pdf', "_page_{$index}.webp", $pdfPath);
                     $disk->put($imagePath, $webpData);
                     $images[] = $imagePath;
-                    
+
                     // 删除临时 PNG 文件
                     @unlink($pngFile);
                 }
             }
-            
+
             @unlink($tempPdf);
+
             return $images;
-            
+
         } catch (\Exception $e) {
-            \Log::error('PDF to WebP images conversion failed: ' . $e->getMessage());
+            \Log::error('PDF to WebP images conversion failed: '.$e->getMessage());
+
             return null;
         }
     }

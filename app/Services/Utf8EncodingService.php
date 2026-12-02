@@ -1,50 +1,65 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use Illuminate\Http\UploadedFile;
 
-class Utf8EncodingService
+final class Utf8EncodingService
 {
+    private const BOM_UTF8 = "\xEF\xBB\xBF";
+
+    private const BOM_UTF16_LE = "\xFF\xFE";
+
+    private const BOM_UTF16_BE = "\xFE\xFF";
+
+    private const ENCODING_UTF8 = 'UTF-8';
+
+    private const ENCODING_DOUBLE = 'UTF-8_DOUBLE';
+
+    private const ENCODING_UNKNOWN = 'UNKNOWN';
+
+    /** 常见中文/西欧编码，按命中优先级排列 */
+    private const CANDIDATE_ENCODINGS = ['GBK', 'GB2312', 'BIG5', 'ISO-8859-1', 'Windows-1252'];
+
     /**
      * 检测字符串编码
      */
     public static function detectEncoding(string $content): string
     {
-        if (empty($content)) {
-            return 'UTF-8';
+        if ($content === '') {
+            return self::ENCODING_UTF8;
         }
 
-        // 1. 检查 BOM
-        if (str_starts_with($content, "\xEF\xBB\xBF")) {
-            return 'UTF-8';
-        }
-        if (str_starts_with($content, "\xFF\xFE")) {
-            return 'UTF-16LE';
-        }
-        if (str_starts_with($content, "\xFE\xFF")) {
-            return 'UTF-16BE';
+        // 1. 检查 BOM：match(true) 表达多条件分支，避免层层 if
+        $bomEncoding = match (true) {
+            str_starts_with($content, self::BOM_UTF8) => self::ENCODING_UTF8,
+            str_starts_with($content, self::BOM_UTF16_LE) => 'UTF-16LE',
+            str_starts_with($content, self::BOM_UTF16_BE) => 'UTF-16BE',
+            default => null,
+        };
+
+        if ($bomEncoding !== null) {
+            return $bomEncoding;
         }
 
         // 2. 如果已经是有效 UTF-8，检查是否是双重编码
-        if (mb_check_encoding($content, 'UTF-8')) {
-            if (self::isDoubleEncodedUtf8($content)) {
-                return 'UTF-8_DOUBLE';
-            }
-            return 'UTF-8';
+        if (mb_check_encoding($content, self::ENCODING_UTF8)) {
+            return self::isDoubleEncodedUtf8($content)
+                ? self::ENCODING_DOUBLE
+                : self::ENCODING_UTF8;
         }
 
         // 3. 依次尝试常见编码
-        $encodings = ['GBK', 'GB2312', 'BIG5', 'ISO-8859-1', 'Windows-1252'];
-
-        foreach ($encodings as $encoding) {
-            $converted = @mb_convert_encoding($content, 'UTF-8', $encoding);
-            if ($converted !== false && mb_check_encoding($converted, 'UTF-8')) {
+        foreach (self::CANDIDATE_ENCODINGS as $encoding) {
+            $converted = @mb_convert_encoding($content, self::ENCODING_UTF8, $encoding);
+            if ($converted !== false && mb_check_encoding($converted, self::ENCODING_UTF8)) {
                 return $encoding;
             }
         }
 
-        return 'UNKNOWN';
+        return self::ENCODING_UNKNOWN;
     }
 
     /**
@@ -54,7 +69,7 @@ class Utf8EncodingService
      */
     public static function ensureUtf8(string $content): string
     {
-        if (empty($content)) {
+        if ($content === '') {
             return $content;
         }
 
@@ -75,14 +90,13 @@ class Utf8EncodingService
         return mb_check_encoding($content, 'UTF-8');
     }
 
-
     /**
      * 检测字符串是否是双重编码的 UTF-8
      * 典型场景: GBK 字节被错误解读为 ISO-8859-1 后再编码为 UTF-8
      */
     public static function isDoubleEncodedUtf8(string $content): bool
     {
-        if (empty($content)) {
+        if ($content === '') {
             return false;
         }
 
@@ -115,11 +129,11 @@ class Utf8EncodingService
      */
     public static function decodeDoubleUtf8(string $content): string
     {
-        if (empty($content)) {
+        if ($content === '') {
             return $content;
         }
 
-        if (!self::isDoubleEncodedUtf8($content)) {
+        if (! self::isDoubleEncodedUtf8($content)) {
             return $content;
         }
 
@@ -131,7 +145,7 @@ class Utf8EncodingService
 
         // 步骤 2: GBK → UTF-8（还原第一层编码，得到正确的中文文本）
         $decoded = @mb_convert_encoding($rawBytes, 'UTF-8', 'GBK');
-        if ($decoded === false || !mb_check_encoding($decoded, 'UTF-8')) {
+        if ($decoded === false || ! mb_check_encoding($decoded, 'UTF-8')) {
             return $content;
         }
 
@@ -196,6 +210,7 @@ class Utf8EncodingService
                 $i++;
             }
         }
+
         return $result;
     }
 
@@ -205,16 +220,16 @@ class Utf8EncodingService
     public static function addBom(string $content): string
     {
         // 只有非空内容才添加 BOM
-        if (empty($content)) {
+        if ($content === '') {
             return $content;
         }
 
         // 避免重复添加 BOM
-        if (str_starts_with($content, "\xEF\xBB\xBF")) {
+        if (str_starts_with($content, self::BOM_UTF8)) {
             return $content;
         }
 
-        return "\xEF\xBB\xBF" . $content;
+        return self::BOM_UTF8.$content;
     }
 
     /**
@@ -271,6 +286,7 @@ class Utf8EncodingService
                 'value_count' => is_array($value) ? count($value) : null,
                 'byte_details' => $byteDetails,
             ]);
+
             return is_array($value) ? '[]' : '{}';
         }
 
@@ -302,6 +318,7 @@ class Utf8EncodingService
                 $i += 4;
             }
         }
+
         return $codepoints;
     }
 

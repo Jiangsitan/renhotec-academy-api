@@ -1,18 +1,21 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
-class DocumentCompressService
+final class DocumentCompressService
 {
-    protected string $pythonBin;
-    protected string $scriptPath;
+    private readonly string $pythonBin;
+
+    private readonly string $scriptPath;
 
     public function __construct()
     {
-        $this->pythonBin = 'python3';
+        $this->pythonBin = (string) config('ops.python_bin');
         $this->scriptPath = base_path('scripts/compress_document.py');
     }
 
@@ -22,39 +25,41 @@ class DocumentCompressService
     public static function needsCompression(string $fileName): bool
     {
         $ext = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+
         return in_array($ext, ['ppt', 'pptx', 'pdf', 'doc', 'docx', 'xls', 'xlsx']);
     }
 
     /**
      * 压缩文档文件
      *
-     * @param string $ossPath OSS 上的文件路径
-     * @param int $quality 图片质量 (1-100)
+     * @param  string  $ossPath  OSS 上的文件路径
+     * @param  int  $quality  图片质量 (1-100)
      * @return array|null 压缩后的文件信息 ['path' => string, 'size' => int]，失败返回 null
      */
     public function compress(string $ossPath, int $quality = 85): ?array
     {
         $disk = Storage::disk('oss');
 
-        if (!$disk->exists($ossPath)) {
+        if (! $disk->exists($ossPath)) {
             Log::error('文件不存在', ['path' => $ossPath]);
+
             return null;
         }
 
         // 使用 /tmp 目录（宿主机和容器共享）
         $tempDir = '/tmp/doc_compress';
-        if (!is_dir($tempDir)) {
+        if (! is_dir($tempDir)) {
             mkdir($tempDir, 0755, true);
         }
 
         // 从 OSS 下载文件到 /tmp
-        $localInput = $tempDir . '/' . basename($ossPath);
+        $localInput = $tempDir.'/'.basename($ossPath);
         file_put_contents($localInput, $disk->get($ossPath));
 
         // 生成输出路径（确保输入和输出路径不同）
         $ext = strtolower(pathinfo($ossPath, PATHINFO_EXTENSION));
-        $outputFilename = pathinfo($ossPath, PATHINFO_FILENAME) . ($ext === 'pdf' ? '_compressed' : '') . '.pdf';
-        $localOutput = $tempDir . '/' . $outputFilename;
+        $outputFilename = pathinfo($ossPath, PATHINFO_FILENAME).($ext === 'pdf' ? '_compressed' : '').'.pdf';
+        $localOutput = $tempDir.'/'.$outputFilename;
 
         // 调用 Python 脚本
         $cmd = sprintf(
@@ -79,13 +84,15 @@ class DocumentCompressService
                 'output' => implode("\n", $output),
             ]);
             $this->cleanup($localInput);
+
             return null;
         }
 
         // 检查输出文件是否存在
-        if (!file_exists($localOutput)) {
+        if (! file_exists($localOutput)) {
             Log::error('压缩后文件未生成', ['expected' => $localOutput]);
             $this->cleanup($localInput);
+
             return null;
         }
 
@@ -96,7 +103,7 @@ class DocumentCompressService
         } else {
             // PPT 文件：转换为 PDF
             $ossOutputPath = str_replace(
-                ['.' . $ext, '.PPT', '.PPTX', '.PDF'],
+                ['.'.$ext, '.PPT', '.PPTX', '.PDF'],
                 '.pdf',
                 $ossPath
             );
@@ -148,13 +155,13 @@ class DocumentCompressService
      */
     protected function cleanupDir(string $dir): void
     {
-        if (!is_dir($dir)) {
+        if (! is_dir($dir)) {
             return;
         }
-        
+
         $files = array_diff(scandir($dir), ['.', '..']);
         foreach ($files as $file) {
-            $filePath = $dir . '/' . $file;
+            $filePath = $dir.'/'.$file;
             if (is_file($filePath)) {
                 @unlink($filePath);
             }

@@ -1,15 +1,26 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Helpers;
 
-class OssHelper
+use OSS\OssClient;
+
+final class OssHelper
 {
+    /** 历史默认域名与 bucket，仅在配置缺失时兜底 */
+    private const DEFAULT_CDN_DOMAIN = 'rh-wh.oss-cn-shanghai.aliyuncs.com';
+
+    private const DEFAULT_BUCKET = 'rh-wh';
+
+    private function __construct() {}
+
     /**
      * 获取 OSS 路径前缀
      */
     public static function getPrefix(): string
     {
-        return env('OSS_PREFIX', 'academy/dev');
+        return (string) config('ops.oss_prefix');
     }
 
     /**
@@ -21,7 +32,7 @@ class OssHelper
         $typeDir = self::getTypeDirectory($type);
 
         // 简化路径：academy/dev/documents/202606/xxx.pdf
-        return $prefix . '/' . $typeDir . '/' . date('Ym') . '/' . $fileName;
+        return $prefix.'/'.$typeDir.'/'.date('Ym').'/'.$fileName;
     }
 
     /**
@@ -29,7 +40,7 @@ class OssHelper
      */
     public static function getTypeDirectory(string $type): string
     {
-        return match($type) {
+        return match ($type) {
             'video' => 'videos',
             'document' => 'documents',
             'image' => 'images',
@@ -46,18 +57,19 @@ class OssHelper
      */
     public static function url(string $path): string
     {
-        $domain = config('filesystems.disks.oss.cdn_domain', 'rh-wh.oss-cn-shanghai.aliyuncs.com');
+        $domain = config('filesystems.disks.oss.cdn_domain', self::DEFAULT_CDN_DOMAIN);
         $ssl = config('filesystems.disks.oss.ssl', true);
         $protocol = $ssl ? 'https' : 'http';
-        return $protocol . '://' . $domain . '/' . $path;
+
+        return $protocol.'://'.$domain.'/'.$path;
     }
 
     /**
      * 获取 OSS 客户端实例
      */
-    public static function getClient(): \OSS\OssClient
+    public static function getClient(): OssClient
     {
-        $client = new \OSS\OssClient(
+        $client = new OssClient(
             config('filesystems.disks.oss.access_key_id'),
             config('filesystems.disks.oss.access_key_secret'),
             config('filesystems.disks.oss.endpoint')
@@ -65,6 +77,7 @@ class OssHelper
         $client->setTimeout((int) config('ops.oss_client.timeout'));
         $client->setConnectTimeout((int) config('ops.oss_client.connect_timeout'));
         $client->setUseSSL(true); // 强制使用 HTTPS
+
         return $client;
     }
 
@@ -73,6 +86,6 @@ class OssHelper
      */
     public static function getBucket(): string
     {
-        return config('filesystems.disks.oss.bucket', 'rh-wh');
+        return config('filesystems.disks.oss.bucket', self::DEFAULT_BUCKET);
     }
 }

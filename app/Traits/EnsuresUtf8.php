@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Traits;
 
 use App\Services\Utf8EncodingService;
@@ -15,13 +17,14 @@ trait EnsuresUtf8
      */
     protected function ensureUtf8Fields(array $data, array $textFields = []): array
     {
-        if (empty($textFields)) {
+        if ($textFields === []) {
             // 自动检测所有字符串值
-            foreach ($data as $key => $value) {
-                if (is_string($value)) {
-                    $data[$key] = Utf8EncodingService::ensureUtf8($value);
-                }
-            }
+            return array_map(
+                static fn (mixed $value): mixed => is_string($value)
+                    ? Utf8EncodingService::ensureUtf8($value)
+                    : $value,
+                $data,
+            );
         } else {
             // 仅清理指定的文本字段
             foreach ($textFields as $field) {
@@ -41,13 +44,11 @@ trait EnsuresUtf8
     {
         foreach ($data as $key => $value) {
             if (is_string($value)) {
-                // 如果指定了字段映射，检查是否需要清理
-                if (!empty($textFieldMap[$key])) {
-                    $data[$key] = Utf8EncodingService::ensureUtf8($value);
-                } elseif (empty($textFieldMap)) {
-                    // 未指定字段映射，自动清理所有字符串
-                    $data[$key] = Utf8EncodingService::ensureUtf8($value);
-                }
+                // 未指定字段映射时清理所有字符串；指定时仅清理命中的字段
+                $data[$key] = match (true) {
+                    $textFieldMap === [] || ! empty($textFieldMap[$key]) => Utf8EncodingService::ensureUtf8($value),
+                    default => $value,
+                };
             } elseif (is_array($value)) {
                 $data[$key] = $this->ensureUtf8Nested($value, $textFieldMap[$key] ?? []);
             }

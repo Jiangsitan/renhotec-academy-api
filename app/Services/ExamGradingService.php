@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Enums\ExamRecordStatus;
@@ -21,7 +23,7 @@ class ExamGradingService
         $gradedAnswers = array_map(function ($answer) use ($exam, &$objectiveScore) {
             $question = $exam->questions->firstWhere('id', $answer['question_id']);
 
-            if (!$question) {
+            if (! $question) {
                 return $answer;
             }
 
@@ -30,6 +32,7 @@ class ExamGradingService
                 $answer['is_correct'] = null;
                 $answer['score_awarded'] = 0;
                 $answer['auto_graded'] = false;
+
                 return $answer;
             }
 
@@ -38,6 +41,7 @@ class ExamGradingService
                 $answer['is_correct'] = null;
                 $answer['score_awarded'] = 0;
                 $answer['auto_graded'] = false;
+
                 return $answer;
             }
 
@@ -80,9 +84,10 @@ class ExamGradingService
 
         // 无导师或正式员工 → fallback 到管理员
         $admin = User::where('role', 'admin')->first();
-        if (!$admin) {
+        if (! $admin) {
             throw new \RuntimeException('系统中无管理员用户，无法分配审批人');
         }
+
         return $admin->id;
     }
 
@@ -100,8 +105,8 @@ class ExamGradingService
      * 导师/管理员批改答卷（支持所有题型）
      */
     public function mentorReview(
-        ExamRecord $record, 
-        User $mentor, 
+        ExamRecord $record,
+        User $mentor,
         array $scores,           // 所有题目的分数 {question_id: score}
         array $correctness,      // 所有题目的对错状态 {question_id: true/false}
         ?string $comment = null
@@ -110,29 +115,31 @@ class ExamGradingService
         $objectiveTotal = 0;
         $subjectiveTotal = 0;
         $hasObjectiveInScores = false;
-        
+
         // 加载题目以确定类型
         $exam = $record->exam()->with('questions')->first();
-        
+
         foreach ($answers as &$answer) {
             $questionId = $answer['question_id'];
             $question = $exam->questions->firstWhere('id', $questionId);
-            
-            if (!$question) continue;
-            
+
+            if (! $question) {
+                continue;
+            }
+
             // 更新分数（如果提供）
             if (isset($scores[$questionId])) {
                 $answer['score_awarded'] = (float) $scores[$questionId];
             }
-            
+
             // 更新对错状态（如果提供）
             if (isset($correctness[$questionId])) {
                 $answer['is_correct'] = (bool) $correctness[$questionId];
             }
-            
+
             // 标记为已手动评分
             $answer['auto_graded'] = true;
-            
+
             // 根据题型累加分数（类型为整数：1=single, 2=multiple, 3=truefalse, 4=short_answer, 5=fill_blank）
             if (in_array($question->type, [1, 2, 3])) {
                 // 仅计算 $scores 中提供的客观题分数
@@ -144,14 +151,14 @@ class ExamGradingService
                 $subjectiveTotal += $answer['score_awarded'];
             }
         }
-        
+
         $record->answers = $answers;
-        
+
         // 如果本次批改未包含客观题，保留原有的客观题分数
-        $record->objective_score = $hasObjectiveInScores 
-            ? $objectiveTotal 
+        $record->objective_score = $hasObjectiveInScores
+            ? $objectiveTotal
             : (float) ($record->objective_score ?? 0);
-            
+
         $record->subjective_score = $subjectiveTotal;
         $record->total_score = $record->objective_score + $subjectiveTotal;
         $record->status = ExamRecordStatus::Graded;
@@ -179,14 +186,14 @@ class ExamGradingService
     private function checkFillBlankAnswer(Question $question, string|array $answer): bool
     {
         $correctRaw = $question->correct_answer;
-        if (!$correctRaw) {
+        if (! $correctRaw) {
             return false;
         }
 
         // 解析标准答案：JSON 数组或逗号分隔
         try {
             $correctArr = json_decode($correctRaw, true);
-            if (!is_array($correctArr)) {
+            if (! is_array($correctArr)) {
                 $correctArr = array_map('trim', preg_split('/[,，]/', $correctArr));
             }
         } catch (\Throwable $e) {
@@ -222,6 +229,7 @@ class ExamGradingService
         $str = preg_replace('/[\p{P}\p{S}\x{2000}-\x{206F}\x{2E00}-\x{2E7F}\x{3000}-\x{303F}\x{FE30}-\x{FE4F}\x{FF00}-\x{FFEF}]/u', '', $str);
         // 合并连续空格
         $str = preg_replace('/\s+/u', ' ', $str);
+
         return trim($str);
     }
 

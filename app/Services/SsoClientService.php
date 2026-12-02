@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -12,49 +15,74 @@ use Illuminate\Support\Facades\Log;
  */
 class SsoClientService
 {
-    protected string $ssoUrl;
+    private const ENDPOINT_VALIDATE_CODE = '/api/sso/auth/validate-code';
 
-    protected string $clientId;
+    private const ENDPOINT_VALIDATE_TOKEN = '/api/sso/token/validate';
 
-    protected string $clientSecret;
+    private const ENDPOINT_REFRESH = '/api/sso/refresh';
 
-    protected int $timeout = 30;
+    private const ENDPOINT_SYNC_USER = '/api/sso/user/sync';
+
+    private const ENDPOINT_LOGOUT = '/api/sso/logout';
+
+    private const ENDPOINT_ADMIN_LOGOUT = '/admin/logout';
+
+    private const ENDPOINT_ADMIN_AUTHORIZE = '/admin/authorize';
+
+    private readonly string $ssoUrl;
+
+    private readonly string $clientId;
+
+    private readonly string $clientSecret;
+
+    private readonly int $timeout;
 
     public function __construct()
     {
-        $this->ssoUrl       = config('sso-client.sso_url', env('SSO_CENTER_URL'));
-        $this->clientId     = config('sso-client.client_id', env('SSO_CLIENT_ID'));
-        $this->clientSecret = config('sso-client.client_secret', env('SSO_CLIENT_SECRET'));
-        $this->timeout      = config('sso-client.api_timeout', 30);
+        // 值统一来自 config（config 内部负责读取 env），不再在业务代码中兜底 env
+        $this->ssoUrl = (string) config('sso-client.sso_url', '');
+        $this->clientId = (string) config('sso-client.client_id', '');
+        $this->clientSecret = (string) config('sso-client.client_secret', '');
+        $this->timeout = (int) config('sso-client.api_timeout', 30);
+    }
+
+    /**
+     * 提取 SSO 响应中的业务数据；非成功响应返回 null。
+     */
+    private function payload(Response $response): ?array
+    {
+        $data = $response->successful() ? $response->json() : null;
+
+        return match (true) {
+            ($data['success'] ?? false) === true => $data['data'] ?? null,
+            default => null,
+        };
     }
 
     /**
      * 校验授权码并获取用户信息
      *
-     * @param string $code 授权码（从URL参数获取）
+     * @param  string  $code  授权码（从URL参数获取）
      * @return array|null 成功返回用户信息数组，失败返回 null
      */
     public function validateAuthCode(string $code): ?array
     {
         try {
             $response = Http::timeout($this->timeout)
-                ->post("{$this->ssoUrl}/api/sso/auth/validate-code", [
-                    'code'          => $code,
-                    'client_id'     => $this->clientId,
+                ->post("{$this->ssoUrl}".self::ENDPOINT_VALIDATE_CODE, [
+                    'code' => $code,
+                    'client_id' => $this->clientId,
                     'client_secret' => $this->clientSecret,
                 ]);
 
-            if ($response->successful()) {
-                $data = $response->json();
-
-                if ($data['success'] ?? false) {
-                    return $data['data'];
-                }
+            $payload = $this->payload($response);
+            if ($payload !== null) {
+                return $payload;
             }
 
             Log::error('SSO授权码校验失败', [
                 'status' => $response->status(),
-                'body'   => $response->body(),
+                'body' => $response->body(),
             ]);
 
             return null;
@@ -69,27 +97,16 @@ class SsoClientService
 
     /**
      * 验证 Access Token
-     *
-     * @param string $token
-     * @return array|null
      */
     public function validateToken(string $token): ?array
     {
         try {
             $response = Http::timeout($this->timeout)
-                ->post("{$this->ssoUrl}/api/sso/token/validate", [
+                ->post("{$this->ssoUrl}".self::ENDPOINT_VALIDATE_TOKEN, [
                     'token' => $token,
                 ]);
 
-            if ($response->successful()) {
-                $data = $response->json();
-
-                if ($data['success'] ?? false) {
-                    return $data['data'];
-                }
-            }
-
-            return null;
+            return $this->payload($response);
         } catch (\Exception $e) {
             Log::error('SSO验证Token异常', [
                 'error' => $e->getMessage(),
@@ -101,28 +118,17 @@ class SsoClientService
 
     /**
      * 刷新 Access Token
-     *
-     * @param string $refreshToken
-     * @return array|null
      */
     public function refreshToken(string $refreshToken): ?array
     {
         try {
             $response = Http::timeout($this->timeout)
-                ->post("{$this->ssoUrl}/api/sso/refresh", [
+                ->post("{$this->ssoUrl}".self::ENDPOINT_REFRESH, [
                     'refresh_token' => $refreshToken,
-                    'app_code'      => $this->clientId,
+                    'app_code' => $this->clientId,
                 ]);
 
-            if ($response->successful()) {
-                $data = $response->json();
-
-                if ($data['success'] ?? false) {
-                    return $data['data'];
-                }
-            }
-
-            return null;
+            return $this->payload($response);
         } catch (\Exception $e) {
             Log::error('SSO刷新Token异常', [
                 'error' => $e->getMessage(),
@@ -135,39 +141,34 @@ class SsoClientService
     /**
      * 同步单个用户到 SSO 中心平台
      *
-     * @param array $userData 用户数据，至少包含 sso_uid、email、name、active
-     * @return bool
+     * @param  array  $userData  用户数据，至少包含 sso_uid、email、name、active
      */
     public function syncUser(array $userData): bool
     {
         try {
             $payload = array_merge([
-                'client_id'     => $this->clientId,
+                'client_id' => $this->clientId,
                 'client_secret' => $this->clientSecret,
             ], $userData);
 
             $response = Http::timeout($this->timeout)
-                ->post("{$this->ssoUrl}/api/sso/user/sync", $payload);
+                ->post("{$this->ssoUrl}".self::ENDPOINT_SYNC_USER, $payload);
 
-            if ($response->successful()) {
-                $data = $response->json();
-
-                return ($data['success'] ?? false) === true;
-            }
+            return ($response->successful() ? $response->json() : null)['success'] ?? false;
 
             Log::error('SSO用户同步失败', [
                 'sso_uid' => $userData['sso_uid'] ?? null,
-                'email'   => $userData['email']   ?? null,
-                'status'  => $response->status(),
-                'body'    => $response->body(),
+                'email' => $userData['email'] ?? null,
+                'status' => $response->status(),
+                'body' => $response->body(),
             ]);
 
             return false;
         } catch (\Exception $e) {
             Log::error('SSO用户同步异常', [
                 'sso_uid' => $userData['sso_uid'] ?? null,
-                'email'   => $userData['email']   ?? null,
-                'error'   => $e->getMessage(),
+                'email' => $userData['email'] ?? null,
+                'error' => $e->getMessage(),
             ]);
 
             return false;
@@ -176,16 +177,13 @@ class SsoClientService
 
     /**
      * 登出（撤销Token）
-     *
-     * @param string $token
-     * @return bool
      */
     public function logout(string $token): bool
     {
         try {
             $response = Http::timeout($this->timeout)
                 ->withToken($token)
-                ->post("{$this->ssoUrl}/api/sso/logout");
+                ->post("{$this->ssoUrl}".self::ENDPOINT_LOGOUT);
 
             return $response->successful();
         } catch (\Exception $e) {
@@ -200,15 +198,14 @@ class SsoClientService
     /**
      * 生成SSO登出URL
      *
-     * @param string|null $redirectUri 登出后跳转地址
-     * @return string
+     * @param  string|null  $redirectUri  登出后跳转地址
      */
     public function getLogoutUrl(?string $redirectUri = null): string
     {
-        $url = "{$this->ssoUrl}/admin/logout";
+        $url = "{$this->ssoUrl}".self::ENDPOINT_ADMIN_LOGOUT;
 
         if ($redirectUri) {
-            $url .= '?' . http_build_query(['redirect' => $redirectUri]);
+            $url .= '?'.http_build_query(['redirect' => $redirectUri]);
         }
 
         return $url;
@@ -217,8 +214,7 @@ class SsoClientService
     /**
      * 生成SSO授权跳转URL
      *
-     * @param string|null $redirectUri 授权后回调地址
-     * @return string
+     * @param  string|null  $redirectUri  授权后回调地址
      */
     public function getAuthorizeUrl(?string $redirectUri = null): string
     {
@@ -230,7 +226,7 @@ class SsoClientService
             $params['redirect_uri'] = $redirectUri;
         }
 
-        return "{$this->ssoUrl}/admin/authorize?" . http_build_query($params);
+        return "{$this->ssoUrl}".self::ENDPOINT_ADMIN_AUTHORIZE.'?'.http_build_query($params);
     }
 
     /**

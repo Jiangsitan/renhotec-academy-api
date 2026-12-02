@@ -23,4 +23,8 @@ return [
     ],
 
     'sso_http_timeout' => (int) env('SSO_HTTP_TIMEOUT', 10),
+
+    'python_bin' => env('PYTHON_BIN', 'python3'),
+
+    'oss_prefix' => env('OSS_PREFIX', 'academy/dev'),
 ];
