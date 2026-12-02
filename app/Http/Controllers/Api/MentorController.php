@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Http\Controllers\Controller;
 use App\Enums\ExamRecordStatus;
+use App\Http\Controllers\Controller;
 use App\Models\ExamRecord;
 use App\Services\ExamGradingService;
 use Illuminate\Http\JsonResponse;
@@ -11,9 +11,7 @@ use Illuminate\Http\Request;
 
 class MentorController extends Controller
 {
-    public function __construct(private ExamGradingService $gradingService)
-    {
-    }
+    public function __construct(private ExamGradingService $gradingService) {}
 
     public function pendingReviews(Request $request): JsonResponse
     {
@@ -24,7 +22,7 @@ class MentorController extends Controller
             ->where('assigned_to', $mentor->id)
             ->where('status', ExamRecordStatus::PendingReview)
             ->orderBy('submitted_at', 'asc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $records]);
     }
@@ -38,7 +36,7 @@ class MentorController extends Controller
             ->where('graded_by', $mentor->id)
             ->whereIn('status', [ExamRecordStatus::Graded, ExamRecordStatus::Rejected])
             ->orderBy('graded_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $records]);
     }

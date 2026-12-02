@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Notifications;
 
 use App\Models\Comment;
@@ -31,7 +33,7 @@ class LikeNotification extends Notification
             'sender_id' => $this->liker->id,
             'sender_name' => $this->liker->name,
             'content' => mb_substr($this->comment->content, 0, 100),
-            'message' => $this->liker->name . ' 赞了你的评论',
+            'message' => $this->liker->name.' 赞了你的评论',
         ];
     }
 }

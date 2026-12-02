@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Http\Controllers\Controller;
 use App\Enums\AuditActionType;
 use App\Enums\ExamRecordStatus;
+use App\Http\Controllers\Controller;
 use App\Models\Exam;
 use App\Models\ExamCheat;
 use App\Models\ExamRecord;
@@ -40,7 +40,7 @@ class ExamRecordController extends Controller
             ->first();
 
         // 如果有已批改但未通过的记录，标记为已重考
-        if (!$existing) {
+        if (! $existing) {
             $gradedRecord = ExamRecord::where('user_id', $user->id)
                 ->where('exam_id', $exam->id)
                 ->where('status', ExamRecordStatus::Graded)
@@ -93,7 +93,7 @@ class ExamRecordController extends Controller
                 ->where('student_id', $examRecord->user_id)
                 ->exists();
 
-            if (!$isMentor) {
+            if (! $isMentor) {
                 return response()->json(['message' => '无权查看此记录'], 403);
             }
         }
@@ -121,9 +121,10 @@ class ExamRecordController extends Controller
         $examRecord->load('exam.questions.course');
 
         $wrongQuestions = collect($examRecord->answers ?? [])
-            ->filter(fn($a) => $a['is_correct'] === false || $a['is_correct'] === null)
+            ->filter(fn ($a) => $a['is_correct'] === false || $a['is_correct'] === null)
             ->map(function ($answer) use ($examRecord) {
                 $question = $examRecord->exam->questions->firstWhere('id', $answer['question_id']);
+
                 return [
                     'question_id' => $answer['question_id'],
                     'content' => $question?->content,
@@ -156,7 +157,7 @@ class ExamRecordController extends Controller
         $records = ExamRecord::with(['exam:id,title,passing_score'])
             ->where('user_id', $user->id)
             ->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $records]);
     }
@@ -166,7 +167,9 @@ class ExamRecordController extends Controller
      */
     private static function normalizeQuestionType(string|int|null $type): int
     {
-        if ($type === null) return 0;
+        if ($type === null) {
+            return 0;
+        }
         $map = [
             'single' => 1,
             'multiple' => 2,
@@ -175,7 +178,10 @@ class ExamRecordController extends Controller
             'fill_blank' => 5,
         ];
 
-        if (is_int($type)) return $type;
+        if (is_int($type)) {
+            return $type;
+        }
+
         return $map[$type] ?? 0;
     }
 

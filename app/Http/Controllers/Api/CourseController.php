@@ -5,8 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Course;
-use App\Models\LearningProgress;
-use App\Models\MentorStudent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,6 +13,7 @@ class CourseController extends Controller
     public function categories(): JsonResponse
     {
         $categories = Category::orderBy('sort_order')->get();
+
         return response()->json(['data' => $categories]);
     }
 
@@ -33,12 +32,12 @@ class CourseController extends Controller
             $query->where('type', $request->input('type'));
         }
         if ($request->filled('keyword')) {
-            $query->where('title', 'like', '%' . $request->input('keyword') . '%');
+            $query->where('title', 'like', '%'.$request->input('keyword').'%');
         }
 
         $courses = $query->orderBy('sort_order')
             ->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $courses]);
     }
@@ -74,7 +73,7 @@ class CourseController extends Controller
             }
 
             // 非管理员/导师，检查所有关联课程是否完成
-            if (!$canTakeExam) {
+            if (! $canTakeExam) {
                 $examCourseIds = $exam->courses->pluck('id')->toArray();
 
                 if (empty($examCourseIds)) {
@@ -89,10 +88,10 @@ class CourseController extends Controller
                     $canTakeExam = count($completedCourseIds) >= count($examCourseIds);
 
                     // 获取未完成的课程列表
-                    if (!$canTakeExam) {
+                    if (! $canTakeExam) {
                         $incompleteCourses = $exam->courses
                             ->whereNotIn('id', $completedCourseIds)
-                            ->map(fn($c) => ['id' => $c->id, 'title' => $c->title])
+                            ->map(fn ($c) => ['id' => $c->id, 'title' => $c->title])
                             ->values()
                             ->toArray();
                     }

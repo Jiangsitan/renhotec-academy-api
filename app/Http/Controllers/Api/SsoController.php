@@ -8,6 +8,7 @@ use App\Services\SsoClientService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Ramsey\Uuid\Uuid;
 
@@ -29,9 +30,6 @@ class SsoController extends Controller
      * SSO 回调处理 - 浏览器重定向入口
      *
      * 流程：SSO中心重定向到此URL → 验证授权码 → 生成Sanctum Token → 重定向到前端
-     *
-     * @param Request $request
-     * @return RedirectResponse
      */
     public function callback(Request $request): RedirectResponse
     {
@@ -65,16 +63,16 @@ class SsoController extends Controller
 
         // 记录登录日志
         Log::info('SSO登录成功', [
-            'sso_uid'  => $userInfo['sso_uid'] ?? null,
-            'email'    => $userInfo['email'] ?? null,
-            'user_id'  => $user->id,
-            'ip'       => $request->ip(),
+            'sso_uid' => $userInfo['sso_uid'] ?? null,
+            'email' => $userInfo['email'] ?? null,
+            'user_id' => $user->id,
+            'ip' => $request->ip(),
         ]);
 
         // 重定向到前端，携带 token
         $frontendUrl = config('sso-client.redirect_after_login', '/');
-        $callbackUrl = rtrim(config('app.url', env('APP_URL', 'https://learn.renhotec.cn')), '/')
-            . '/sso-callback?token=' . urlencode($token);
+        $callbackUrl = rtrim(config('app.url'), '/')
+            .'/sso-callback?token='.urlencode($token);
 
         return redirect($callbackUrl);
     }
@@ -83,9 +81,6 @@ class SsoController extends Controller
      * SSO 登出
      *
      * 删除 Sanctum Token 并通知 SSO 中心
-     *
-     * @param Request $request
-     * @return JsonResponse
      */
     public function logout(Request $request): JsonResponse
     {
@@ -111,25 +106,22 @@ class SsoController extends Controller
      * SSO 中心拉取当前系统所有用户数据
      *
      * POST /api/sso/users/pull
-     *
-     * @param Request $request
-     * @return JsonResponse
      */
     public function pullUsers(Request $request): JsonResponse
     {
-        $clientId     = $request->input('client_id');
+        $clientId = $request->input('client_id');
         $clientSecret = $request->input('client_secret');
 
         // 验证 client_id 和 client_secret
-        $validClientId     = config('sso-client.client_id');
+        $validClientId = config('sso-client.client_id');
         $validClientSecret = config('sso-client.client_secret');
 
         if (empty($clientId) || empty($clientSecret)
-                             || $clientId     !== $validClientId
+                             || $clientId !== $validClientId
                              || $clientSecret !== $validClientSecret) {
             Log::warning('SSO用户拉取认证失败', [
                 'client_id' => $clientId,
-                'ip'        => $request->ip(),
+                'ip' => $request->ip(),
             ]);
 
             return response()->json([
@@ -146,22 +138,22 @@ class SsoController extends Controller
 
         $list = $users->map(function (User $user) {
             return [
-                'sso_uid'  => $user->sso_uid,
-                'email'    => $user->email,
-                'name'     => $user->name,
-                'active'   => $user->status === 'active',
+                'sso_uid' => $user->sso_uid,
+                'email' => $user->email,
+                'name' => $user->name,
+                'active' => $user->status === 'active',
                 'password' => $user->password,
             ];
         })->values()->toArray();
 
         Log::info('SSO用户拉取完成', [
             'count' => count($list),
-            'ip'    => $request->ip(),
+            'ip' => $request->ip(),
         ]);
 
         return response()->json([
             'success' => true,
-            'data'    => [
+            'data' => [
                 'list' => $list,
             ],
         ]);
@@ -169,19 +161,17 @@ class SsoController extends Controller
 
     /**
      * 将全部用户同步到 SSO 中心平台
-     *
-     * @return JsonResponse
      */
     public function syncAllUsers(): JsonResponse
     {
         $this->fillSsoUid();
 
         $stats = [
-            'total'   => 0,
-            'synced'  => 0,
+            'total' => 0,
+            'synced' => 0,
             'skipped' => 0,
-            'failed'  => 0,
-            'errors'  => [],
+            'failed' => 0,
+            'errors' => [],
         ];
 
         $users = User::all();
@@ -193,7 +183,7 @@ class SsoController extends Controller
                 $stats['skipped']++;
                 $stats['errors'][] = [
                     'user_id' => $user->id,
-                    'reason'  => 'sso_uid 为空，请先执行 fillSsoUid()',
+                    'reason' => 'sso_uid 为空，请先执行 fillSsoUid()',
                 ];
 
                 continue;
@@ -203,17 +193,17 @@ class SsoController extends Controller
                 $stats['skipped']++;
                 $stats['errors'][] = [
                     'user_id' => $user->id,
-                    'reason'  => 'email 为空，无法同步',
+                    'reason' => 'email 为空，无法同步',
                 ];
 
                 continue;
             }
 
             $payload = [
-                'sso_uid'  => $user->sso_uid,
-                'email'    => $user->email,
-                'name'     => $user->name,
-                'active'   => $user->status === 'active',
+                'sso_uid' => $user->sso_uid,
+                'email' => $user->email,
+                'name' => $user->name,
+                'active' => $user->status === 'active',
                 'password' => $user->password,
             ];
 
@@ -225,8 +215,8 @@ class SsoController extends Controller
                 $stats['failed']++;
                 $stats['errors'][] = [
                     'user_id' => $user->id,
-                    'email'   => $user->email,
-                    'reason'  => 'SSO 接口返回失败，详见日志',
+                    'email' => $user->email,
+                    'reason' => 'SSO 接口返回失败，详见日志',
                 ];
             }
         }
@@ -236,7 +226,7 @@ class SsoController extends Controller
         return response()->json([
             'success' => true,
             'message' => '同步完成',
-            'data'    => $stats,
+            'data' => $stats,
         ]);
     }
 
@@ -244,16 +234,14 @@ class SsoController extends Controller
      * 为 sso_uid 为空的用户生成唯一 UUID
      *
      * 使用 UUID v5（基于命名空间 + email 哈希）保证幂等性
-     *
-     * @return array
      */
     public function fillSsoUid(): array
     {
         $stats = [
-            'total'   => 0,
+            'total' => 0,
             'updated' => 0,
             'skipped' => 0,
-            'errors'  => [],
+            'errors' => [],
         ];
 
         $namespace = config('sso-client.sso_uuid_namespace', '6ba7b810-9dad-11d1-80b4-00c04fd430c8');
@@ -269,7 +257,7 @@ class SsoController extends Controller
                 $stats['skipped']++;
                 $stats['errors'][] = [
                     'user_id' => $user->id,
-                    'reason'  => 'email 为空，无法生成 sso_uid',
+                    'reason' => 'email 为空，无法生成 sso_uid',
                 ];
 
                 continue;
@@ -286,13 +274,13 @@ class SsoController extends Controller
                 $stats['skipped']++;
                 $stats['errors'][] = [
                     'user_id' => $user->id,
-                    'email'   => $user->email,
-                    'reason'  => $e->getMessage(),
+                    'email' => $user->email,
+                    'reason' => $e->getMessage(),
                 ];
                 Log::error('生成 sso_uid 失败', [
                     'user_id' => $user->id,
-                    'email'   => $user->email,
-                    'error'   => $e->getMessage(),
+                    'email' => $user->email,
+                    'error' => $e->getMessage(),
                 ]);
             }
         }
@@ -306,19 +294,17 @@ class SsoController extends Controller
      * SSO 连通性诊断
      *
      * 检查 SSO 中心平台的连通性和配置状态
-     *
-     * @return JsonResponse
      */
     public function testConnection(): JsonResponse
     {
-        $ssoUrl     = config('sso-client.sso_url');
-        $clientId   = config('sso-client.client_id');
-        $secretLen  = strlen(config('sso-client.client_secret', ''));
+        $ssoUrl = config('sso-client.sso_url');
+        $clientId = config('sso-client.client_id');
+        $secretLen = strlen(config('sso-client.client_secret', ''));
 
         $result = [
             'config' => [
-                'sso_url'          => $ssoUrl,
-                'client_id'        => $clientId,
+                'sso_url' => $ssoUrl,
+                'client_id' => $clientId,
                 'client_secret_set' => $secretLen > 0,
                 'client_secret_length' => $secretLen,
             ],
@@ -328,7 +314,7 @@ class SsoController extends Controller
         // 1. 检查配置完整性
         if (empty($ssoUrl) || empty($clientId) || $secretLen === 0) {
             $result['checks'][] = [
-                'name'   => '配置完整性',
+                'name' => '配置完整性',
                 'status' => 'fail',
                 'message' => 'SSO 配置不完整，请检查 SSO_CENTER_URL、SSO_CLIENT_ID、SSO_CLIENT_SECRET',
             ];
@@ -338,27 +324,27 @@ class SsoController extends Controller
         }
 
         $result['checks'][] = [
-            'name'    => '配置完整性',
-            'status'  => 'pass',
+            'name' => '配置完整性',
+            'status' => 'pass',
             'message' => 'SSO 配置完整',
         ];
 
         // 2. 检查 SSO 中心平台网络连通性
         try {
-            $response = \Illuminate\Support\Facades\Http::timeout((int) config('ops.sso_http_timeout'))
+            $response = Http::timeout((int) config('ops.sso_http_timeout'))
                 ->get($ssoUrl);
 
             $result['checks'][] = [
-                'name'    => '网络连通性',
-                'status'  => 'pass',
-                'message' => 'SSO 中心平台可达（HTTP ' . $response->status() . '）',
+                'name' => '网络连通性',
+                'status' => 'pass',
+                'message' => 'SSO 中心平台可达（HTTP '.$response->status().'）',
                 'latency_ms' => round($response->transferStats->getTime() * 1000, 1),
             ];
         } catch (\Exception $e) {
             $result['checks'][] = [
-                'name'    => '网络连通性',
-                'status'  => 'fail',
-                'message' => '无法连接 SSO 中心平台：' . $e->getMessage(),
+                'name' => '网络连通性',
+                'status' => 'fail',
+                'message' => '无法连接 SSO 中心平台：'.$e->getMessage(),
             ];
             $result['success'] = false;
 
@@ -369,8 +355,8 @@ class SsoController extends Controller
         $userCount = User::count();
         $ssoUidCount = User::whereNotNull('sso_uid')->where('sso_uid', '!=', '')->count();
         $result['checks'][] = [
-            'name'    => '用户就绪状态',
-            'status'  => 'pass',
+            'name' => '用户就绪状态',
+            'status' => 'pass',
             'message' => "共 {$userCount} 个用户，{$ssoUidCount} 个已分配 sso_uid",
         ];
 
@@ -389,14 +375,11 @@ class SsoController extends Controller
      * 查找或创建本地用户
      *
      * 优先通过 sso_uid 匹配，其次通过 email 匹配，最后通过 employee_no 兜底匹配
-     *
-     * @param array $userInfo
-     * @return User|null
      */
     protected function findOrCreateUser(array $userInfo): ?User
     {
-        $ssoUid     = $userInfo['sso_uid'] ?? null;
-        $email      = $userInfo['email'] ?? null;
+        $ssoUid = $userInfo['sso_uid'] ?? null;
+        $email = $userInfo['email'] ?? null;
         $employeeNo = $userInfo['employee_no'] ?? null;
 
         // 1. 通过 sso_uid 查找
@@ -404,9 +387,10 @@ class SsoController extends Controller
             $user = User::where('sso_uid', $ssoUid)->first();
             if ($user) {
                 Log::info('SSO用户匹配成功', [
-                    'method'  => 'sso_uid',
+                    'method' => 'sso_uid',
                     'user_id' => $user->id,
                 ]);
+
                 return $user;
             }
         }
@@ -435,9 +419,10 @@ class SsoController extends Controller
                 }
 
                 Log::info('SSO用户匹配成功', [
-                    'method'  => 'email',
+                    'method' => 'email',
                     'user_id' => $user->id,
                 ]);
+
                 return $user;
             }
         }
@@ -460,9 +445,10 @@ class SsoController extends Controller
                 $user->save();
 
                 Log::info('SSO用户匹配成功', [
-                    'method'  => 'employee_no',
+                    'method' => 'employee_no',
                     'user_id' => $user->id,
                 ]);
+
                 return $user;
             }
         }
@@ -474,18 +460,18 @@ class SsoController extends Controller
                 $generatedSsoUid = $ssoUid ?? Uuid::uuid5($namespace, $email)->toString();
 
                 $user = User::create([
-                    'sso_uid'     => $generatedSsoUid,
-                    'name'        => $userInfo['name'] ?? $email,
-                    'email'       => $email,
+                    'sso_uid' => $generatedSsoUid,
+                    'name' => $userInfo['name'] ?? $email,
+                    'email' => $email,
                     'employee_no' => $employeeNo ?? '',
-                    'password'    => bcrypt(''),
-                    'role'        => 'student',
-                    'status'      => 'active',
+                    'password' => bcrypt(''),
+                    'role' => 'student',
+                    'status' => 'active',
                 ]);
 
                 Log::info('SSO自动创建用户', [
                     'user_id' => $user->id,
-                    'email'   => $email,
+                    'email' => $email,
                     'sso_uid' => $generatedSsoUid,
                 ]);
 

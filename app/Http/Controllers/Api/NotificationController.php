@@ -11,7 +11,7 @@ class NotificationController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $perPage = $request->input('per_page', 20);
+        $perPage = $request->input('per_page', config('pagination.large'));
 
         $notifications = $user->notifications()
             ->orderBy('created_at', 'desc')
@@ -33,7 +33,7 @@ class NotificationController extends Controller
             ->where('id', $notificationId)
             ->first();
 
-        if (!$notification) {
+        if (! $notification) {
             return response()->json(['message' => '通知不存在'], 404);
         }
 

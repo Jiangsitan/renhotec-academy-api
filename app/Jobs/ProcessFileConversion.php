@@ -1,9 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Jobs;
 
-use App\Models\Course;
 use App\Models\Attachment;
+use App\Models\Course;
 use App\Services\DocumentCompressService;
 use App\Services\FileConvertService;
 use Illuminate\Bus\Queueable;
@@ -19,6 +21,7 @@ class ProcessFileConversion implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries;
+
     public int $timeout;
 
     // 需要 LibreOffice 转 PDF 的扩展名（DOC/DOCX/XLS/XLSX）
@@ -48,7 +51,7 @@ class ProcessFileConversion implements ShouldQueue
             }
 
         } catch (\Exception $e) {
-            Log::error("文件处理异常: {$this->fileName} - " . $e->getMessage());
+            Log::error("文件处理异常: {$this->fileName} - ".$e->getMessage());
             throw $e;
         }
     }
@@ -112,25 +115,25 @@ class ProcessFileConversion implements ShouldQueue
             'content_type' => $contentType,
             'images' => $images ? json_encode($images) : null,
         ];
-        
+
         if ($fileSize !== null) {
             $courseUpdateData['file_size'] = $fileSize;
         }
-        
+
         $courseUpdated = Course::where('content_url', $oldPath)->update($courseUpdateData);
 
         // 更新附件表
         $attachmentUpdateData = [
             'file_path' => $newPath,
         ];
-        
+
         if ($fileSize !== null) {
             $attachmentUpdateData['file_size'] = $fileSize;
         }
-        
+
         $attachmentUpdated = Attachment::where('file_path', $oldPath)->update($attachmentUpdateData);
 
-        Log::info("数据库已更新", [
+        Log::info('数据库已更新', [
             'old_path' => $oldPath,
             'new_path' => $newPath,
             'content_type' => $contentType,

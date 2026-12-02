@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -45,7 +47,7 @@ class Question extends Model
      */
     public function getTypeAttribute($value): int
     {
-        return match($value) {
+        return match ($value) {
             'single' => 1,
             'multiple' => 2,
             'truefalse' => 3,

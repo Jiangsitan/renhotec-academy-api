@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Notifications;
 
 use App\Models\Course;
@@ -29,7 +31,7 @@ class NewCourseNotification extends Notification
             'course_title' => $this->course->title,
             'series_id' => $this->series->id,
             'series_name' => $this->series->name,
-            'message' => '系列《' . $this->series->name . '》发布了新课程《' . $this->course->title . '》',
+            'message' => '系列《'.$this->series->name.'》发布了新课程《'.$this->course->title.'》',
         ];
     }
 }

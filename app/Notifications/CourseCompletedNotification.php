@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Notifications;
 
 use App\Models\Course;
@@ -26,7 +28,7 @@ class CourseCompletedNotification extends Notification
             'course_id' => $this->course->id,
             'course_title' => $this->course->title,
             'series_id' => $this->course->series_id,
-            'message' => '您已完成课程《' . $this->course->title . '》，可以参加考试了',
+            'message' => '您已完成课程《'.$this->course->title.'》，可以参加考试了',
         ];
     }
 }

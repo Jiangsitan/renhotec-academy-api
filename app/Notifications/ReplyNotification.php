@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Notifications;
 
 use App\Models\Comment;
@@ -28,7 +30,7 @@ class ReplyNotification extends Notification
             'sender_id' => $this->comment->user_id,
             'sender_name' => $this->comment->user->name ?? '',
             'content' => mb_substr($this->comment->content, 0, 100),
-            'message' => ($this->comment->user->name ?? '用户') . ' 回复了你的评论',
+            'message' => ($this->comment->user->name ?? '用户').' 回复了你的评论',
         ];
     }
 }

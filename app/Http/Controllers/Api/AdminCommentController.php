@@ -28,7 +28,7 @@ class AdminCommentController extends Controller
         }
 
         $comments = $query->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 20));
+            ->paginate($request->input('per_page', config('pagination.large')));
 
         return response()->json(['data' => $comments]);
     }

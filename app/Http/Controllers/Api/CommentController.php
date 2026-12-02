@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Comment;
 use App\Models\Course;
+use App\Models\LearningProgress;
 use App\Models\Series;
 use App\Models\User;
 use App\Notifications\LikeNotification;
@@ -19,7 +20,7 @@ class CommentController extends Controller
 {
     public function index(Request $request, Series $series): JsonResponse
     {
-        $perPage = $request->input('per_page', 20);
+        $perPage = $request->input('per_page', config('pagination.large'));
 
         $comments = Comment::with(['user', 'replies.user'])
             ->where('series_id', $series->id)
@@ -34,6 +35,7 @@ class CommentController extends Controller
             $comment->replies->each(function ($reply) use ($userId) {
                 $reply->is_liked = $reply->likes()->where('user_id', $userId)->exists();
             });
+
             return $comment;
         });
 
@@ -144,12 +146,12 @@ class CommentController extends Controller
 
         // 获取系列下有学习进度的学员 ID
         $courseIds = Course::where('series_id', $series->id)->pluck('id');
-        $studentIds = \App\Models\LearningProgress::whereIn('course_id', $courseIds)
+        $studentIds = LearningProgress::whereIn('course_id', $courseIds)
             ->pluck('user_id')
             ->unique();
 
         // 合并并排除当前用户
-        $userIds = $courseMentorIds->merge($studentIds)->unique()->filter(fn($id) => $id !== $userId);
+        $userIds = $courseMentorIds->merge($studentIds)->unique()->filter(fn ($id) => $id !== $userId);
 
         $users = User::whereIn('id', $userIds)
             ->select('id', 'name', 'employee_no')
@@ -197,7 +199,7 @@ class CommentController extends Controller
             if ($mentionedUser && $mentionedUser->id !== $user->id) {
                 $cacheKey = "mention_notify:{$user->id}:{$mentionedUser->id}:{$series->id}";
 
-                if (!Cache::has($cacheKey)) {
+                if (! Cache::has($cacheKey)) {
                     $mentionedUser->notify(new MentionNotification($comment));
                     Cache::put($cacheKey, true, now()->addHour());
                 }

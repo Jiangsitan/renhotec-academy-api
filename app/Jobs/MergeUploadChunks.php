@@ -1,8 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Jobs;
 
-use App\Helpers\OssHelper;
 use App\Services\DocumentCompressService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,6 +18,7 @@ class MergeUploadChunks implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries;
+
     public int $timeout;
 
     public function __construct(
@@ -71,7 +73,7 @@ class MergeUploadChunks implements ShouldQueue
             Log::info("分片合并完成: {$this->uploadId} -> {$this->finalPath}");
 
         } catch (\Exception $e) {
-            Log::error("分片合并失败: {$this->uploadId} - " . $e->getMessage());
+            Log::error("分片合并失败: {$this->uploadId} - ".$e->getMessage());
             throw $e;
         }
     }

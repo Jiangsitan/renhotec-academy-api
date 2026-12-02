@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\CourseType;
@@ -87,7 +89,7 @@ class Course extends Model
      */
     public function getPreviewUrlAttribute(): ?string
     {
-        if (!$this->content_url || $this->content_source !== 'local') {
+        if (! $this->content_url || $this->content_source !== 'local') {
             return null;
         }
 
@@ -99,14 +101,14 @@ class Course extends Model
             $relativePath = explode('/storage/', $contentUrl)[1] ?? null;
         }
 
-        if (!$relativePath) {
+        if (! $relativePath) {
             return null;
         }
 
         $previewPath = FileConvertService::getPreviewPath($relativePath);
 
         if ($previewPath && Storage::disk('public')->exists($previewPath)) {
-            return '/storage/' . $previewPath;
+            return '/storage/'.$previewPath;
         }
 
         return null;

@@ -1,9 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Jobs;
 
-use App\Models\Course;
 use App\Models\Attachment;
+use App\Models\Course;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -17,6 +19,7 @@ class ProcessVideoConversion implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries;
+
     public int $timeout;
 
     public function __construct(
@@ -39,7 +42,7 @@ class ProcessVideoConversion implements ShouldQueue
 
             // 生成输出路径
             $webmPath = preg_replace('/\.\w+$/', '.webm', $this->path);
-            $tempOutput = tempnam(sys_get_temp_dir(), 'video_output_') . '.webm';
+            $tempOutput = tempnam(sys_get_temp_dir(), 'video_output_').'.webm';
 
             // 使用 FFmpeg 转换为 WebM (VP9)
             $command = sprintf(
@@ -51,7 +54,7 @@ class ProcessVideoConversion implements ShouldQueue
             exec($command, $output, $returnCode);
 
             if ($returnCode !== 0) {
-                throw new \Exception('FFmpeg 转换失败: ' . implode("\n", $output));
+                throw new \Exception('FFmpeg 转换失败: '.implode("\n", $output));
             }
 
             // 上传转换后的文件到 OSS
@@ -71,7 +74,7 @@ class ProcessVideoConversion implements ShouldQueue
             Log::info("视频转换完成: {$this->fileName} -> {$webmPath}");
 
         } catch (\Exception $e) {
-            Log::error("视频转换失败: {$this->fileName} - " . $e->getMessage());
+            Log::error("视频转换失败: {$this->fileName} - ".$e->getMessage());
             throw $e;
         }
     }
@@ -89,7 +92,7 @@ class ProcessVideoConversion implements ShouldQueue
         $attachmentUpdated = Attachment::where('file_path', $oldPath)
             ->update(['file_path' => $newPath]);
 
-        Log::info("数据库路径已更新", [
+        Log::info('数据库路径已更新', [
             'old_path' => $oldPath,
             'new_path' => $newPath,
             'courses_updated' => $courseUpdated,

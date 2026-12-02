@@ -26,14 +26,14 @@ class ExamController extends Controller
         }
 
         $exams = $query->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         // 为每个考试添加权限状态
         $exams->getCollection()->transform(function ($exam) use ($user) {
             $examData = $exam->toArray();
             $canTake = $this->canTakeExam($user, $exam);
             $examData['can_take'] = $canTake;
-            
+
             if ($canTake) {
                 $examData['reason'] = null;
                 $examData['incomplete_courses'] = [];
@@ -45,18 +45,18 @@ class ExamController extends Controller
                     ->where('is_completed', true)
                     ->pluck('course_id')
                     ->toArray();
-                
+
                 $incompleteCourses = $exam->courses
                     ->whereNotIn('id', $completedCourseIds)
-                    ->map(fn($c) => ['id' => $c->id, 'title' => $c->title])
+                    ->map(fn ($c) => ['id' => $c->id, 'title' => $c->title])
                     ->values()
                     ->toArray();
-                
+
                 $examData['incomplete_courses'] = $incompleteCourses;
                 $courseNames = collect($incompleteCourses)->pluck('title')->implode('、');
                 $examData['reason'] = "需先完成以下课程：{$courseNames}";
             }
-            
+
             return $examData;
         });
 
@@ -84,7 +84,7 @@ class ExamController extends Controller
             ->first();
 
         // 如果有已批改记录但未通过，视为可重考（不返回 existing_record）
-        if (!$existingRecord) {
+        if (! $existingRecord) {
             $gradedRecord = $user->examRecords()
                 ->where('exam_id', $exam->id)
                 ->where('status', ExamRecordStatus::Graded)
@@ -131,7 +131,9 @@ class ExamController extends Controller
      */
     private static function normalizeQuestionType(string|int|null $type): int
     {
-        if ($type === null) return 0;
+        if ($type === null) {
+            return 0;
+        }
         $map = [
             'single' => 1,
             'multiple' => 2,
@@ -140,19 +142,26 @@ class ExamController extends Controller
             'fill_blank' => 5,
         ];
 
-        if (is_int($type)) return $type;
+        if (is_int($type)) {
+            return $type;
+        }
+
         return $map[$type] ?? 0;
     }
 
     private function canTakeExam($user, Exam $exam): bool
     {
         // 管理员始终可以
-        if ($user->role->value === 'admin') return true;
+        if ($user->role->value === 'admin') {
+            return true;
+        }
 
         $courseIds = $exam->courses()->pluck('courses.id')->toArray();
 
         // 没有关联课程，任何人都可以考
-        if (empty($courseIds)) return true;
+        if (empty($courseIds)) {
+            return true;
+        }
 
         // 检查是否所有关联课程都已完成
         $completedCount = LearningProgress::where('user_id', $user->id)
@@ -160,14 +169,18 @@ class ExamController extends Controller
             ->where('is_completed', true)
             ->count();
 
-        if ($completedCount >= count($courseIds)) return true;
+        if ($completedCount >= count($courseIds)) {
+            return true;
+        }
 
         // 导师：检查是否绑定其中任一课程
         if ($user->role->value === 'mentor') {
             $isBound = Course::whereIn('id', $courseIds)
                 ->where('mentor_id', $user->id)
                 ->exists();
-            if ($isBound) return true;
+            if ($isBound) {
+                return true;
+            }
         }
 
         return false;

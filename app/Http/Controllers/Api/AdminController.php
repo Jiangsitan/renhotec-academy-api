@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Http\Controllers\Controller;
 use App\Enums\AuditActionType;
 use App\Enums\ExamRecordStatus;
+use App\Helpers\OssHelper;
+use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Category;
-use App\Models\Comment;
 use App\Models\Course;
 use App\Models\Exam;
 use App\Models\ExamRecord;
@@ -24,10 +24,10 @@ use App\Services\Utf8EncodingService;
 use App\Traits\EnsuresUtf8;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class AdminController extends Controller
@@ -36,9 +36,8 @@ class AdminController extends Controller
 
     public function __construct(
         private AuditLogService $auditService,
-        private \App\Services\ExamGradingService $gradingService,
-    ) {
-    }
+        private ExamGradingService $gradingService,
+    ) {}
 
     // ==================== 仪表盘 ====================
 
@@ -66,7 +65,7 @@ class AdminController extends Controller
 
         $recentLogs = AuditLog::with('user:id,name,employee_no')
             ->orderBy('created_at', 'desc')
-            ->limit(10)
+            ->limit(config('pagination.small'))
             ->get();
 
         return response()->json([
@@ -108,7 +107,7 @@ class AdminController extends Controller
         }
 
         $users = $query->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $users]);
     }
@@ -136,7 +135,7 @@ class AdminController extends Controller
 
         $validated['password'] = Hash::make($validated['password']);
         $validated['status'] = 'active';
-        
+
         // Auto-set is_placeholder_email when no email provided
         if (empty($validated['email'])) {
             $validated['is_placeholder_email'] = true;
@@ -171,7 +170,7 @@ class AdminController extends Controller
     {
         $validated = $request->validate([
             'name' => 'sometimes|string|max:100',
-            'email' => 'nullable|email|max:255|unique:users,email,' . $user->id,
+            'email' => 'nullable|email|max:255|unique:users,email,'.$user->id,
             'phone' => 'nullable|string|max:20',
             'department' => 'nullable|string|max:100',
             'position' => 'nullable|string|max:100',
@@ -298,7 +297,7 @@ class AdminController extends Controller
         }
 
         $bindings = $query->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $bindings]);
     }
@@ -337,7 +336,7 @@ class AdminController extends Controller
             'status' => 'active',
         ]);
 
-        if (!empty($validated['trial_end_date'])) {
+        if (! empty($validated['trial_end_date'])) {
             $student->update(['trial_end_date' => $validated['trial_end_date']]);
         }
 
@@ -393,7 +392,7 @@ class AdminController extends Controller
         ]);
 
         // 验证：二级分类的 parent 必须是一级分类（parent_id 为 null）
-        if (!empty($validated['parent_id'])) {
+        if (! empty($validated['parent_id'])) {
             $parent = Category::findOrFail($validated['parent_id']);
             if ($parent->parent_id !== null) {
                 return response()->json(['message' => '最多支持两级分类'], 422);
@@ -479,7 +478,7 @@ class AdminController extends Controller
         $query = Series::with('category')->withCount('courses');
 
         if ($request->filled('keyword')) {
-            $query->where('name', 'like', '%' . $request->input('keyword') . '%');
+            $query->where('name', 'like', '%'.$request->input('keyword').'%');
         }
 
         if ($request->filled('category_id')) {
@@ -492,7 +491,7 @@ class AdminController extends Controller
 
         $series = $query->orderBy('sort_order')
             ->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $series]);
     }
@@ -595,7 +594,7 @@ class AdminController extends Controller
         $query = Course::with(['category', 'series']);
 
         if ($request->filled('keyword')) {
-            $query->where('title', 'like', '%' . $request->input('keyword') . '%');
+            $query->where('title', 'like', '%'.$request->input('keyword').'%');
         }
 
         if ($request->filled('category_id')) {
@@ -616,7 +615,7 @@ class AdminController extends Controller
 
         $courses = $query->orderBy('sort_order')
             ->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $courses]);
     }
@@ -746,7 +745,7 @@ class AdminController extends Controller
         }
 
         // 批量删除文件
-        if (!empty($filesToDelete)) {
+        if (! empty($filesToDelete)) {
             $disk->delete($filesToDelete);
             \Log::info('已清理课程旧文件', [
                 'course_id' => $course->id,
@@ -782,7 +781,7 @@ class AdminController extends Controller
                     ->where('data->course_id', $course->id)
                     ->exists();
 
-                if (!$alreadyNotified) {
+                if (! $alreadyNotified) {
                     $student->notify(new NewCourseNotification($course, $series));
                 }
             }
@@ -796,7 +795,7 @@ class AdminController extends Controller
 
     public function deleteCourse(Request $request, Course $course): JsonResponse
     {
-        $hasProgress = \App\Models\LearningProgress::where('course_id', $course->id)->exists();
+        $hasProgress = LearningProgress::where('course_id', $course->id)->exists();
 
         if ($hasProgress) {
             return response()->json(['message' => '该课程已有学员学习记录，建议归档而非删除'], 422);
@@ -857,7 +856,7 @@ class AdminController extends Controller
         $query = Exam::withCount('questions')->with('courses.series');
 
         if ($request->filled('keyword')) {
-            $query->where('title', 'like', '%' . $request->input('keyword') . '%');
+            $query->where('title', 'like', '%'.$request->input('keyword').'%');
         }
 
         if ($request->filled('status')) {
@@ -865,7 +864,7 @@ class AdminController extends Controller
         }
 
         $exams = $query->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $exams]);
     }
@@ -889,7 +888,7 @@ class AdminController extends Controller
 
         $exam = Exam::create($validated);
 
-        if (!empty($courseIds)) {
+        if (! empty($courseIds)) {
             $exam->courses()->sync($courseIds);
         }
 
@@ -1035,7 +1034,7 @@ class AdminController extends Controller
             }
         }
 
-        $question = \App\Models\Question::create($validated);
+        $question = Question::create($validated);
 
         return response()->json([
             'message' => '题目添加成功',
@@ -1043,7 +1042,7 @@ class AdminController extends Controller
         ], 201);
     }
 
-    public function updateQuestion(Request $request, Exam $exam, \App\Models\Question $question): JsonResponse
+    public function updateQuestion(Request $request, Exam $exam, Question $question): JsonResponse
     {
         if ($question->exam_id !== $exam->id) {
             return response()->json(['message' => '题目不属于该考试'], 403);
@@ -1087,7 +1086,7 @@ class AdminController extends Controller
         ]);
     }
 
-    public function deleteQuestion(Request $request, Exam $exam, \App\Models\Question $question): JsonResponse
+    public function deleteQuestion(Request $request, Exam $exam, Question $question): JsonResponse
     {
         if ($question->exam_id !== $exam->id) {
             return response()->json(['message' => '题目不属于该考试'], 403);
@@ -1113,14 +1112,14 @@ class AdminController extends Controller
                 $query->where('exam_records.status', ExamRecordStatus::PendingReview);
             } elseif ($status === 'passed') {
                 $query->where('exam_records.status', ExamRecordStatus::Graded)
-                      ->whereRaw('exam_records.total_score >= (SELECT passing_score FROM exams WHERE exams.id = exam_records.exam_id)');
+                    ->whereRaw('exam_records.total_score >= (SELECT passing_score FROM exams WHERE exams.id = exam_records.exam_id)');
             } elseif ($status === 'failed') {
                 $query->where(function ($q) {
                     $q->where('exam_records.status', ExamRecordStatus::Rejected)
-                      ->orWhere(function ($q2) {
-                          $q2->where('exam_records.status', ExamRecordStatus::Graded)
-                             ->whereRaw('exam_records.total_score < (SELECT passing_score FROM exams WHERE exams.id = exam_records.exam_id)');
-                      });
+                        ->orWhere(function ($q2) {
+                            $q2->where('exam_records.status', ExamRecordStatus::Graded)
+                                ->whereRaw('exam_records.total_score < (SELECT passing_score FROM exams WHERE exams.id = exam_records.exam_id)');
+                        });
                 });
             }
         }
@@ -1156,7 +1155,7 @@ class AdminController extends Controller
         $query->withCount('cheats as cheat_count');
 
         $records = $query->orderBy('submitted_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $records]);
     }
@@ -1184,11 +1183,11 @@ class AdminController extends Controller
         }
 
         if ($request->filled('date_to')) {
-            $query->where('created_at', '<=', $request->input('date_to') . ' 23:59:59');
+            $query->where('created_at', '<=', $request->input('date_to').' 23:59:59');
         }
 
         $logs = $query->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 20));
+            ->paginate($request->input('per_page', config('pagination.large')));
 
         return response()->json(['data' => $logs]);
     }
@@ -1238,7 +1237,7 @@ class AdminController extends Controller
         }
 
         $records = $query->orderBy('submitted_at', 'asc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $records]);
     }
@@ -1252,7 +1251,7 @@ class AdminController extends Controller
 
         $reviewer = User::findOrFail($validated['assigned_to']);
 
-        if (!in_array($reviewer->role->value, ['mentor', 'admin'])) {
+        if (! in_array($reviewer->role->value, ['mentor', 'admin'])) {
             return response()->json(['message' => '批改人必须是导师或管理员'], 422);
         }
 
@@ -1295,7 +1294,7 @@ class AdminController extends Controller
         $header = ['工号', '姓名', '邮箱', '手机', '密码', '角色', '部门', '岗位', '入职日期', '试用期截止', '导师工号'];
         $example = ['EMP001', '张三', 'zhangsan@example.com', '13800138000', '123456', 'student', '技术部', '工程师', '2024-01-15', '2024-07-15', 'MENTOR001'];
 
-        $csv = implode(',', $header) . "\n" . implode(',', $example) . "\n";
+        $csv = implode(',', $header)."\n".implode(',', $example)."\n";
         $csv = Utf8EncodingService::addBom($csv);
 
         return response($csv, 200, [
@@ -1319,14 +1318,15 @@ class AdminController extends Controller
         fwrite($handle, $content);
         rewind($handle);
 
-        if (!$handle) {
+        if (! $handle) {
             return response()->json(['message' => '无法读取文件'], 422);
         }
 
         // 读取表头
         $header = fgetcsv($handle);
-        if (!$header || count($header) < 6) {
+        if (! $header || count($header) < 6) {
             fclose($handle);
+
             return response()->json(['message' => 'CSV 格式不正确，至少需要 6 列'], 422);
         }
 
@@ -1347,7 +1347,9 @@ class AdminController extends Controller
             $rowNum++;
 
             // 跳过空行
-            if (empty(array_filter($row))) continue;
+            if (empty(array_filter($row))) {
+                continue;
+            }
 
             try {
                 // 基本验证
@@ -1364,7 +1366,7 @@ class AdminController extends Controller
                 $mentorEmployeeNo = trim($row[$columnMap['导师工号']] ?? '');
 
                 // 必填验证
-                if (!$employeeNo || !$name || !$role) {
+                if (! $employeeNo || ! $name || ! $role) {
                     throw new \Exception('工号、姓名、角色为必填项');
                 }
 
@@ -1374,14 +1376,14 @@ class AdminController extends Controller
                     $isPlaceholderEmail = true;
                 } else {
                     // 邮箱格式验证
-                    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
                         throw new \Exception("邮箱 {$email} 格式不正确");
                     }
                     $isPlaceholderEmail = false;
                 }
 
                 // 角色验证
-                if (!in_array($role, ['student', 'mentor', 'admin'])) {
+                if (! in_array($role, ['student', 'mentor', 'admin'])) {
                     throw new \Exception('角色必须是 student/mentor/admin');
                 }
 
@@ -1391,21 +1393,37 @@ class AdminController extends Controller
                 if ($existingUser) {
                     // 部分更新：只更新提供的字段
                     $updateData = [];
-                    if ($name) $updateData['name'] = $name;
+                    if ($name) {
+                        $updateData['name'] = $name;
+                    }
                     $emailConflict = User::where('email', $email)->where('id', '!=', $existingUser->id)->exists();
                     if ($emailConflict) {
                         throw new \Exception("邮箱 {$email} 已被其他用户使用");
                     }
                     $updateData['email'] = $email;
-                    if ($phone) $updateData['phone'] = $phone;
-                    if ($password) $updateData['password'] = Hash::make($password);
-                    if ($role) $updateData['role'] = $role;
-                    if ($department) $updateData['department'] = $department;
-                    if ($position) $updateData['position'] = $position;
-                    if ($hireDate) $updateData['hire_date'] = $hireDate;
-                    if ($trialEndDate) $updateData['trial_end_date'] = $trialEndDate;
+                    if ($phone) {
+                        $updateData['phone'] = $phone;
+                    }
+                    if ($password) {
+                        $updateData['password'] = Hash::make($password);
+                    }
+                    if ($role) {
+                        $updateData['role'] = $role;
+                    }
+                    if ($department) {
+                        $updateData['department'] = $department;
+                    }
+                    if ($position) {
+                        $updateData['position'] = $position;
+                    }
+                    if ($hireDate) {
+                        $updateData['hire_date'] = $hireDate;
+                    }
+                    if ($trialEndDate) {
+                        $updateData['trial_end_date'] = $trialEndDate;
+                    }
 
-                    if (!empty($updateData)) {
+                    if (! empty($updateData)) {
                         $existingUser->update($updateData);
                     }
 
@@ -1477,7 +1495,7 @@ class AdminController extends Controller
 
     public function learningProgress(Request $request): JsonResponse
     {
-        $query = \App\Models\LearningProgress::with(['user', 'course']);
+        $query = LearningProgress::with(['user', 'course']);
 
         // 按课程筛选
         if ($request->filled('course_id')) {
@@ -1515,20 +1533,20 @@ class AdminController extends Controller
         }
 
         $progresses = $query->orderBy('updated_at', 'desc')
-            ->paginate($request->input('per_page', 15));
+            ->paginate($request->input('per_page', config('pagination.default')));
 
         return response()->json(['data' => $progresses]);
     }
 
     public function learningStats(): JsonResponse
     {
-        $totalStudents = \App\Models\User::where('role', 'student')->count();
-        $totalCourses = \App\Models\Course::where('status', 'published')->count();
-        $totalCompleted = \App\Models\LearningProgress::where('is_completed', true)->count();
-        $totalLearningTime = \App\Models\LearningProgress::where('is_completed', true)->sum('total_learning_time');
+        $totalStudents = User::where('role', 'student')->count();
+        $totalCourses = Course::where('status', 'published')->count();
+        $totalCompleted = LearningProgress::where('is_completed', true)->count();
+        $totalLearningTime = LearningProgress::where('is_completed', true)->sum('total_learning_time');
 
         // 课程完成率
-        $totalProgressRecords = \App\Models\LearningProgress::count();
+        $totalProgressRecords = LearningProgress::count();
         $completionRate = $totalProgressRecords > 0
             ? round(($totalCompleted / $totalProgressRecords) * 100, 1)
             : 0;
@@ -1577,7 +1595,7 @@ class AdminController extends Controller
             '2,产品说明书,产品详细说明文档,document,local,documents/产品说明书.pdf,,,60,2',
         ];
 
-        $csv = implode("\n", $lines) . "\n";
+        $csv = implode("\n", $lines)."\n";
         $csv = Utf8EncodingService::addBom($csv);
 
         return response($csv, 200, [
@@ -1606,11 +1624,11 @@ class AdminController extends Controller
 
     private function importFromZip($zipFile): JsonResponse
     {
-        $tempDir = storage_path('app/temp/import_' . uniqid());
+        $tempDir = storage_path('app/temp/import_'.uniqid());
 
         try {
             // 解压 ZIP
-            $zip = new \ZipArchive();
+            $zip = new \ZipArchive;
             if ($zip->open($zipFile->getRealPath()) !== true) {
                 return response()->json(['message' => '无法打开 ZIP 文件'], 422);
             }
@@ -1619,12 +1637,12 @@ class AdminController extends Controller
 
             // 查找 CSV 文件
             $csvFile = $this->findCsvFile($tempDir);
-            if (!$csvFile) {
+            if (! $csvFile) {
                 return response()->json(['message' => 'ZIP 包中未找到 CSV 文件'], 422);
             }
 
             // 处理 CSV
-            return $this->importFromCsv(new \Illuminate\Http\UploadedFile(
+            return $this->importFromCsv(new UploadedFile(
                 $csvFile,
                 basename($csvFile),
                 mime_content_type($csvFile),
@@ -1647,6 +1665,7 @@ class AdminController extends Controller
                 return $file->getRealPath();
             }
         }
+
         return null;
     }
 
@@ -1659,7 +1678,7 @@ class AdminController extends Controller
         fwrite($handle, $content);
         rewind($handle);
 
-        if (!$handle) {
+        if (! $handle) {
             return response()->json(['message' => '无法读取文件'], 422);
         }
 
@@ -1667,16 +1686,21 @@ class AdminController extends Controller
         $header = null;
         while (($row = fgetcsv($handle)) !== false) {
             // 跳过空行
-            if (empty(array_filter($row))) continue;
+            if (empty(array_filter($row))) {
+                continue;
+            }
             // 跳过说明行（以 = 开头）
-            if (str_starts_with(trim($row[0]), '=')) continue;
+            if (str_starts_with(trim($row[0]), '=')) {
+                continue;
+            }
             // 第一个非说明行作为表头
             $header = $row;
             break;
         }
 
-        if (!$header || count($header) < 6) {
+        if (! $header || count($header) < 6) {
             fclose($handle);
+
             return response()->json(['message' => 'CSV 格式不正确，至少需要 6 列'], 422);
         }
 
@@ -1697,8 +1721,12 @@ class AdminController extends Controller
             $rowNum++;
 
             // 跳过空行和说明行
-            if (empty(array_filter($row))) continue;
-            if (str_starts_with(trim($row[0]), '=')) continue;
+            if (empty(array_filter($row))) {
+                continue;
+            }
+            if (str_starts_with(trim($row[0]), '=')) {
+                continue;
+            }
 
             try {
                 $seriesId = trim($row[$columnMap['系列ID']] ?? '');
@@ -1713,23 +1741,23 @@ class AdminController extends Controller
                 $sortOrder = intval(trim($row[$columnMap['排序']] ?? 0));
 
                 // 必填验证
-                if (!$seriesId || !$title || !$type || !$contentSource || !$contentUrl) {
+                if (! $seriesId || ! $title || ! $type || ! $contentSource || ! $contentUrl) {
                     throw new \Exception('系列ID、课程标题、类型、内容来源、内容地址为必填项');
                 }
 
                 // 类型验证
-                if (!in_array($type, ['video', 'document'])) {
+                if (! in_array($type, ['video', 'document'])) {
                     throw new \Exception('类型必须是 video 或 document');
                 }
 
                 // 内容来源验证
-                if (!in_array($contentSource, ['online', 'local'])) {
+                if (! in_array($contentSource, ['online', 'local'])) {
                     throw new \Exception('内容来源必须是 online 或 local');
                 }
 
                 // 系列验证
-                $series = \App\Models\Series::find($seriesId);
-                if (!$series) {
+                $series = Series::find($seriesId);
+                if (! $series) {
                     throw new \Exception("系列ID {$seriesId} 不存在");
                 }
 
@@ -1737,23 +1765,23 @@ class AdminController extends Controller
                 if ($contentSource === 'local') {
                     if ($zipTempDir) {
                         // ZIP 模式：在 ZIP 中查找文件
-                        $sourceFile = $zipTempDir . '/' . $contentUrl;
-                        if (!file_exists($sourceFile)) {
+                        $sourceFile = $zipTempDir.'/'.$contentUrl;
+                        if (! file_exists($sourceFile)) {
                             throw new \Exception("ZIP 中未找到文件：{$contentUrl}");
                         }
 
                         // 上传文件到 OSS
                         $extension = pathinfo($contentUrl, PATHINFO_EXTENSION);
-                        $fileName = time() . '_' . \Illuminate\Support\Str::random(10) . '.' . $extension;
+                        $fileName = time().'_'.Str::random(10).'.'.$extension;
                         $type = $type === 'video' ? 'video' : 'document';
-                        $ossPath = \App\Helpers\OssHelper::path($type, $fileName);
-                        
+                        $ossPath = OssHelper::path($type, $fileName);
+
                         $fileContent = file_get_contents($sourceFile);
                         \Storage::disk('oss')->put($ossPath, $fileContent);
                         $contentUrl = $ossPath;
                     } else {
                         // CSV 模式：验证文件是否存在于 OSS
-                        if (!\Storage::disk('oss')->exists($contentUrl)) {
+                        if (! \Storage::disk('oss')->exists($contentUrl)) {
                             throw new \Exception("OSS 文件 {$contentUrl} 不存在");
                         }
                     }
@@ -1762,17 +1790,17 @@ class AdminController extends Controller
                 // 导师验证（可选）
                 $mentorId = null;
                 if ($mentorEmployeeNo) {
-                    $mentor = \App\Models\User::where('employee_no', $mentorEmployeeNo)
+                    $mentor = User::where('employee_no', $mentorEmployeeNo)
                         ->whereIn('role', ['mentor', 'admin'])
                         ->first();
-                    if (!$mentor) {
+                    if (! $mentor) {
                         throw new \Exception("导师工号 {$mentorEmployeeNo} 不存在或不是导师");
                     }
                     $mentorId = $mentor->id;
                 }
 
                 // 查找已有课程
-                $existingCourse = \App\Models\Course::where('series_id', $seriesId)
+                $existingCourse = Course::where('series_id', $seriesId)
                     ->where('title', $title)
                     ->first();
 
@@ -1781,7 +1809,7 @@ class AdminController extends Controller
                     $updated++;
                 } else {
                     // 创建新课程
-                    \App\Models\Course::create([
+                    Course::create([
                         'title' => $title,
                         'description' => $description ?: null,
                         'series_id' => $seriesId,
@@ -1820,7 +1848,9 @@ class AdminController extends Controller
 
     private function deleteDirectory(string $dir): void
     {
-        if (!is_dir($dir)) return;
+        if (! is_dir($dir)) {
+            return;
+        }
         $items = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($dir, \RecursiveDirectoryIterator::SKIP_DOTS),
             \RecursiveIteratorIterator::CHILD_FIRST
@@ -1903,7 +1933,7 @@ class AdminController extends Controller
             '销售技巧考试,,30,70,3,客户异议是销售过程中的障碍。,A.正确|B.错误,B,20,,2',
         ];
 
-        $csv = implode("\n", $lines) . "\n";
+        $csv = implode("\n", $lines)."\n";
         $csv = Utf8EncodingService::addBom($csv);
 
         return response($csv, 200, [
@@ -1919,7 +1949,7 @@ class AdminController extends Controller
         ]);
 
         $file = $request->file('file');
-        
+
         // 检测并转换编码（处理中文Excel保存的GBK/GB2312编码）
         $content = file_get_contents($file->getPathname());
         $content = Utf8EncodingService::ensureUtf8($content);
@@ -1927,21 +1957,26 @@ class AdminController extends Controller
         fwrite($handle, $content);
         rewind($handle);
 
-        if (!$handle) {
+        if (! $handle) {
             return response()->json(['message' => '无法读取文件'], 422);
         }
 
         // 查找表头行（跳过说明行）
         $header = null;
         while (($row = fgetcsv($handle)) !== false) {
-            if (empty(array_filter($row))) continue;
-            if (str_starts_with(trim($row[0]), '=')) continue;
+            if (empty(array_filter($row))) {
+                continue;
+            }
+            if (str_starts_with(trim($row[0]), '=')) {
+                continue;
+            }
             $header = $row;
             break;
         }
 
-        if (!$header || count($header) < 9) {
+        if (! $header || count($header) < 9) {
             fclose($handle);
+
             return response()->json(['message' => 'CSV 格式不正确，至少需要 9 列'], 422);
         }
 
@@ -1955,8 +1990,12 @@ class AdminController extends Controller
         // 读取所有行，按考试名称分组
         $rows = [];
         while (($row = fgetcsv($handle)) !== false) {
-            if (empty(array_filter($row))) continue;
-            if (str_starts_with(trim($row[0]), '=')) continue;
+            if (empty(array_filter($row))) {
+                continue;
+            }
+            if (str_starts_with(trim($row[0]), '=')) {
+                continue;
+            }
             $rows[] = $row;
         }
         fclose($handle);
@@ -1969,7 +2008,9 @@ class AdminController extends Controller
         $examGroups = [];
         foreach ($rows as $row) {
             $examName = trim($row[$columnMap['考试名称']] ?? '');
-            if (!$examName) continue;
+            if (! $examName) {
+                continue;
+            }
             $examGroups[$examName][] = $row;
         }
 
@@ -1988,7 +2029,7 @@ class AdminController extends Controller
                 $passingScore = floatval(trim($firstRow[$columnMap['及格分数']] ?? 60));
 
                 // 必填验证
-                if (!$timeLimit || $timeLimit < 1) {
+                if (! $timeLimit || $timeLimit < 1) {
                     throw new \Exception('考试时长必须大于0');
                 }
                 if ($passingScore < 0 || $passingScore > 100) {
@@ -1998,21 +2039,21 @@ class AdminController extends Controller
                 // 检查考试名称是否已存在，如果存在则追加后缀
                 $finalName = $examName;
                 $suffix = 1;
-                while (\App\Models\Exam::where('title', $finalName)->exists()) {
-                    $finalName = $examName . '_' . $suffix;
+                while (Exam::where('title', $finalName)->exists()) {
+                    $finalName = $examName.'_'.$suffix;
                     $suffix++;
                 }
                 $examNameMap[$examName] = $finalName;
 
                 // 关联课程验证
                 foreach ($courseIds as $cid) {
-                    if (!\App\Models\Course::find($cid)) {
+                    if (! Course::find($cid)) {
                         throw new \Exception("关联课程ID {$cid} 不存在");
                     }
                 }
 
                 // 创建考试
-                $exam = \App\Models\Exam::create([
+                $exam = Exam::create([
                     'title' => $finalName,
                     'time_limit' => $timeLimit,
                     'passing_score' => $passingScore,
@@ -2020,7 +2061,7 @@ class AdminController extends Controller
                 ]);
 
                 // 关联多课程
-                if (!empty($courseIds)) {
+                if (! empty($courseIds)) {
                     $exam->courses()->sync($courseIds);
                 }
 
@@ -2037,13 +2078,13 @@ class AdminController extends Controller
                         $sortOrder = intval(trim($row[$columnMap['排序']] ?? 0));
 
                         // 必填验证
-                        if (!$type || !$content || !$score) {
+                        if (! $type || ! $content || ! $score) {
                             throw new \Exception('题型、题目内容、分值为必填项');
                         }
 
                         // 题型验证
                         $type = intval($type);
-                        if (!in_array($type, [1, 2, 3, 4, 5])) {
+                        if (! in_array($type, [1, 2, 3, 4, 5])) {
                             throw new \Exception('题型必须是 1(单选)、2(多选)、3(判断)、4(简答) 或 5(填空)');
                         }
 
@@ -2082,7 +2123,7 @@ class AdminController extends Controller
                         }
 
                         // 创建题目
-                        \App\Models\Question::create([
+                        Question::create([
                             'exam_id' => $exam->id,
                             'type' => $type,
                             'content' => $content,
@@ -2122,10 +2163,11 @@ class AdminController extends Controller
     private static function isJsonArray(string $value): bool
     {
         $trimmed = trim($value);
-        if (!str_starts_with($trimmed, '[') || !str_ends_with($trimmed, ']')) {
+        if (! str_starts_with($trimmed, '[') || ! str_ends_with($trimmed, ']')) {
             return false;
         }
         $decoded = json_decode($trimmed, true);
+
         return is_array($decoded);
     }
 
@@ -2143,12 +2185,12 @@ class AdminController extends Controller
 
         foreach ($usersWithoutEmail as $user) {
             $placeholderEmail = "{$user->employee_no}@internal.renhotec.cn";
-            
+
             // Check if placeholder email already exists
             $exists = User::where('email', $placeholderEmail)
                 ->where('id', '!=', $user->id)
                 ->exists();
-            
+
             if ($exists) {
                 // Add random suffix
                 $suffix = substr(md5(uniqid(mt_rand(), true)), 0, 8);

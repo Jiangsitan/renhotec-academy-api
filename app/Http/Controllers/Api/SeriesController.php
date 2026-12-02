@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Category;
 use App\Models\Series;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +20,7 @@ class SeriesController extends Controller
 
         $series = $query->orderBy('sort_order')
             ->orderBy('created_at', 'desc')
-            ->paginate($request->input('per_page', 12));
+            ->paginate($request->input('per_page', config('pagination.series')));
 
         return response()->json(['data' => $series]);
     }
@@ -50,7 +49,7 @@ class SeriesController extends Controller
                 'sort_order' => $course->sort_order,
                 'has_exam' => $course->exams()->exists(),
                 'content_url' => $course->content_url,
-                'attachments' => $course->attachments->map(fn($a) => [
+                'attachments' => $course->attachments->map(fn ($a) => [
                     'id' => $a->id,
                     'file_name' => $a->file_name,
                     'file_path' => $a->file_path,

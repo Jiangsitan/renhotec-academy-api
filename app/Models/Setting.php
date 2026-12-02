@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +13,7 @@ class Setting extends Model
     public static function getValue(string $key, string $default = ''): string
     {
         $setting = static::where('key', $key)->first();
+
         return $setting?->value ?? $default;
     }
 

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Notifications;
 
 use App\Models\ExamRecord;
@@ -28,7 +30,7 @@ class ExamRejectedNotification extends Notification
             'exam_record_id' => $this->examRecord->id,
             'exam_title' => $this->examRecord->exam->title ?? '',
             'reason' => $this->reason,
-            'message' => '您的试卷《' . ($this->examRecord->exam->title ?? '') . '》已被驳回，请补充回答后重新提交',
+            'message' => '您的试卷《'.($this->examRecord->exam->title ?? '').'》已被驳回，请补充回答后重新提交',
         ];
     }
 }

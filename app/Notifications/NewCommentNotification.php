@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Notifications;
 
 use App\Models\Comment;
@@ -27,7 +29,7 @@ class NewCommentNotification extends Notification
             'sender_id' => $this->comment->user_id,
             'sender_name' => $this->comment->user->name ?? '',
             'content' => mb_substr($this->comment->content, 0, 100),
-            'message' => ($this->comment->user->name ?? '用户') . ' 在系列《' . ($this->comment->series->name ?? '') . '》发表了新评论',
+            'message' => ($this->comment->user->name ?? '用户').' 在系列《'.($this->comment->series->name ?? '').'》发表了新评论',
         ];
     }
 }
