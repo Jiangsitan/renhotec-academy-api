@@ -18,8 +18,8 @@ class ProcessFileConversion implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
-    public int $timeout = 600; // 10 分钟
+    public int $tries;
+    public int $timeout;
 
     // 需要 LibreOffice 转 PDF 的扩展名（DOC/DOCX/XLS/XLSX）
     private static array $officeConvertExtensions = ['doc', 'docx', 'xls', 'xlsx'];
@@ -27,7 +27,10 @@ class ProcessFileConversion implements ShouldQueue
     public function __construct(
         private string $path,
         private string $fileName
-    ) {}
+    ) {
+        $this->tries = (int) config('ops.job_tries');
+        $this->timeout = (int) config('ops.job_timeouts.file_conversion');
+    }
 
     public function handle(): void
     {

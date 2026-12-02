@@ -62,8 +62,8 @@ class OssHelper
             config('filesystems.disks.oss.access_key_secret'),
             config('filesystems.disks.oss.endpoint')
         );
-        $client->setTimeout(300); // 5 分钟超时
-        $client->setConnectTimeout(30); // 30 秒连接超时
+        $client->setTimeout((int) config('ops.oss_client.timeout'));
+        $client->setConnectTimeout((int) config('ops.oss_client.connect_timeout'));
         $client->setUseSSL(true); // 强制使用 HTTPS
         return $client;
     }

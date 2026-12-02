@@ -16,13 +16,16 @@ class ProcessVideoConversion implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
-    public int $timeout = 3600; // 1 hour
+    public int $tries;
+    public int $timeout;
 
     public function __construct(
         private string $path,
         private string $fileName
-    ) {}
+    ) {
+        $this->tries = (int) config('ops.job_tries');
+        $this->timeout = (int) config('ops.job_timeouts.video_conversion');
+    }
 
     public function handle(): void
     {

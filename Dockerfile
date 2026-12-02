@@ -1,5 +1,5 @@
 # 1. 明确指定基于 Debian 的官方 FPM 镜像
-FROM php:8.4-fpm
+FROM php:8.6-fpm
 
 # 2. 核心优化：将 Debian 软件源切换为国内阿里云镜像源（适配 Debian 12 Bookworm 格式）
 RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources \

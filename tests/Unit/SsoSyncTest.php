@@ -21,6 +21,10 @@ class SsoSyncTest extends TestCase
     {
         parent::setUp();
 
+        // 测试环境没有 SSO 运行时配置，显式提供拉取接口所需的凭据
+        config()->set('sso-client.client_id', 'test-client-id');
+        config()->set('sso-client.client_secret', 'test-client-secret');
+
         // Mock SsoClientService
         $this->ssoClientMock = Mockery::mock(SsoClientService::class);
         $this->controller = new SsoController($this->ssoClientMock);

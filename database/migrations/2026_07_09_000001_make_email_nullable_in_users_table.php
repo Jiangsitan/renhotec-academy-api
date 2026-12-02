@@ -17,6 +17,8 @@ return new class extends Migration
         if ($driver === 'sqlite') {
             // SQLite: Recreate table with nullable email
             DB::statement('PRAGMA foreign_keys = OFF');
+            // SQLite 默认在 RENAME 时重写其他表的外键引用，会导致 drop users_old 后引用失效
+            DB::statement('PRAGMA legacy_alter_table = ON');
             DB::statement('ALTER TABLE users RENAME TO users_old');
             DB::statement('
                 CREATE TABLE users (
@@ -42,6 +44,7 @@ return new class extends Migration
             ');
             DB::statement('INSERT INTO users (id, sso_uid, name, employee_no, email, phone, password, department, position, role, status, hire_date, trial_end_date, email_verified_at, remember_token, created_at, updated_at) SELECT id, sso_uid, name, employee_no, email, phone, password, department, position, role, status, hire_date, trial_end_date, email_verified_at, remember_token, created_at, updated_at FROM users_old');
             DB::statement('DROP TABLE users_old');
+            DB::statement('PRAGMA legacy_alter_table = OFF');
             DB::statement('CREATE UNIQUE INDEX users_email_unique ON users (email)');
             DB::statement('CREATE UNIQUE INDEX users_employee_no_unique ON users (employee_no)');
             DB::statement('PRAGMA foreign_keys = ON');

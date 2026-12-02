@@ -6,7 +6,7 @@
     "keywords": ["laravel", "framework"],
     "license": "MIT",
     "require": {
-        "php": "^8.3",
+        "php": "^8.6",
         "aliyuncs/oss-sdk-php": "*",
         "alphasnow/aliyun-oss-laravel": "^4.0",
         "intervention/image": "^3.0",

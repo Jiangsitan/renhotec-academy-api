@@ -345,7 +345,7 @@ class SsoController extends Controller
 
         // 2. 检查 SSO 中心平台网络连通性
         try {
-            $response = \Illuminate\Support\Facades\Http::timeout(10)
+            $response = \Illuminate\Support\Facades\Http::timeout((int) config('ops.sso_http_timeout'))
                 ->get($ssoUrl);
 
             $result['checks'][] = [

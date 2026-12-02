@@ -16,14 +16,17 @@ class MergeUploadChunks implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
-    public int $timeout = 600; // 10 分钟
+    public int $tries;
+    public int $timeout;
 
     public function __construct(
         private string $uploadId,
         private string $finalPath,
         private array $meta
-    ) {}
+    ) {
+        $this->tries = (int) config('ops.job_tries');
+        $this->timeout = (int) config('ops.job_timeouts.merge_upload');
+    }
 
     public function handle(): void
     {
